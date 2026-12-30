@@ -1,201 +1,283 @@
-"""Offline synthesis of the Cinder splash sound effects.
+"""Offline synthesis of the Cinder splash cue.
 
 Outputs (src/main/resources/assets/cinder_splash/sounds/):
-  fire_bed.ogg      ~6.0 s crackling fire bed spanning the whole cinematic
-  ignite.ogg        ~1.6 s ignition whoosh for the Mojang logo burn (t = 0.85 s)
-  burn_whoosh.ogg   ~2.4 s heavy fire whoosh for the full-screen burn (t = 3.10 s)
+  cinder_theme.ogg   ~5.5 s continuous gentle theme spanning the whole cinematic
 
-Everything is synthesized from filtered noise, sine sweeps and decaying
-crackle impulses; no samples are used. Deterministic (fixed seeds).
+Design: a warm, soft pad, a low humming melody, airy breath and high glassy
+shimmer underpin sparse, gentle fire crackles during the burns. The melody,
+crackles and ambience share one fade-out so the cue settles with the visual
+ember tail. There are no bells or chimes, no sub-bass boom and no distortion;
+everything is synthesized from sine partials, filtered noise and a soft
+synthesized reverb. Deterministic (fixed seeds).
 """
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, sosfilt
+from scipy.signal import butter, fftconvolve, sosfilt
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src/main/resources/assets/cinder_splash/sounds"
 OUT.mkdir(parents=True, exist_ok=True)
 SR = 44100
+DUR = 5.50
+N = int(DUR * SR)
+T = np.arange(N) / SR
+T_RELEASE_START = 4.45
+T_RELEASE_END = 5.45
 
 
 def bandpass(x, lo, hi, order=2):
     lo = max(20.0, lo)
     hi = min(SR * 0.45, hi)
     sos = butter(order, [lo, hi], btype="band", fs=SR, output="sos")
-    return sosfilt(sos, x)
+    return sosfilt(sos, x, axis=0)
 
 
 def lowpass(x, cutoff, order=2):
     sos = butter(order, min(cutoff, SR * 0.45), btype="low", fs=SR, output="sos")
-    return sosfilt(sos, x)
+    return sosfilt(sos, x, axis=0)
 
 
 def highpass(x, cutoff, order=2):
     sos = butter(order, max(20.0, cutoff), btype="high", fs=SR, output="sos")
-    return sosfilt(sos, x)
+    return sosfilt(sos, x, axis=0)
 
 
-def adsr_env(n, points):
+def env(points):
     """Piecewise-linear envelope from [(seconds, value), ...]."""
-    t = np.arange(n) / SR
     ts = [p[0] for p in points]
     vs = [p[1] for p in points]
-    return np.interp(t, ts, vs)
+    return np.interp(T, ts, vs)
 
 
-def pop(rng, dur, lo, hi):
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    decay = rng.uniform(18.0, 70.0)
-    burst = rng.standard_normal(n) * np.exp(-t * decay)
-    # tiny click at the head
-    burst[: max(1, n // 12)] += rng.standard_normal(max(1, n // 12)) * 0.6
-    return bandpass(burst, lo, hi) * rng.uniform(0.4, 1.0)
+def normalize_peak(x, peak):
+    m = np.max(np.abs(x)) + 1e-12
+    return x * (peak / m)
 
 
-def add_crackles(rng, left, right, count, t0, t1, amp=1.0, density_curve=None):
-    n = len(left)
+def pan_gains(pan):
+    """Equal-power stereo gains for pan in [0, 1]."""
+    angle = pan * np.pi * 0.5
+    return np.cos(angle), np.sin(angle)
+
+
+def make_pad():
+    """Warm D major add9 pad with slow chorus and a gentle swell."""
+    voices = [
+        (73.42, 0.90, 0.34),   # D2
+        (110.00, 0.68, 0.42),  # A2
+        (146.83, 0.34, 0.50),  # D3
+        (185.00, 0.22, 0.58),  # F#3
+        (220.00, 0.16, 0.46),  # A3
+        (329.63, 0.06, 0.60),  # E4
+    ]
+    shape = env(
+        [
+            (0.0, 0.0), (0.40, 0.30), (0.92, 0.80), (1.8, 0.86),
+            (2.55, 0.84), (3.15, 1.0), (4.0, 0.92), (4.55, 0.95),
+        ]
+    )
+    rng = np.random.default_rng(1101)
+    left = np.zeros(N)
+    right = np.zeros(N)
+    for freq, amp, pan in voices:
+        gl, gr = pan_gains(pan)
+        for cents in (-5.0, 5.0):
+            f = freq * 2.0 ** (cents / 1200.0)
+            phase = rng.uniform(0.0, 2.0 * np.pi)
+            lfo_rate = rng.uniform(0.13, 0.22)
+            lfo = 1.0 + 0.10 * np.sin(2.0 * np.pi * lfo_rate * T + rng.uniform(0, 2 * np.pi))
+            tone = np.sin(2.0 * np.pi * f * T + phase)
+            tone += 0.10 * np.sin(2.0 * np.pi * 2.0 * f * T + phase * 1.7)
+            left += tone * lfo * gl * amp
+            right += tone * lfo * gr * amp
+    left *= shape
+    right *= shape
+    return normalize_peak(left, 0.30), normalize_peak(right, 0.30)
+
+
+def make_air():
+    """Soft broadband breath plus a slow left-to-right high shimmer."""
+    rng = np.random.default_rng(1202)
+    # Broad breath.
+    bl = normalize_peak(bandpass(rng.standard_normal(N), 450.0, 2800.0), 1.0)
+    br = normalize_peak(bandpass(rng.standard_normal(N), 450.0, 2800.0), 1.0)
+    breath_env = env(
+        [
+            (0.0, 0.0), (0.45, 0.45), (1.0, 0.85), (2.4, 0.78),
+            (2.95, 0.82), (3.55, 1.0), (4.35, 0.78), (4.55, 0.70),
+        ]
+    )
+    left = bl * breath_env * 0.105
+    right = br * breath_env * 0.105
+
+    # High shimmer moving across the stereo field during both reveals.
+    sl = normalize_peak(bandpass(rng.standard_normal(N), 2200.0, 6000.0), 1.0)
+    sr = normalize_peak(bandpass(rng.standard_normal(N), 2200.0, 6000.0), 1.0)
+    shimmer_env = env(
+        [
+            (0.0, 0.0), (0.72, 0.0), (0.95, 0.32), (1.35, 0.85),
+            (1.9, 0.62), (2.4, 0.36), (2.78, 0.16), (3.05, 0.10),
+            (3.32, 0.55), (3.8, 0.88), (4.3, 0.50), (4.55, 0.35),
+        ]
+    )
+    pan = env(
+        [
+            (0.0, 0.30), (0.85, 0.24), (2.55, 0.78), (3.1, 0.30),
+            (4.35, 0.76), (5.4, 0.50),
+        ]
+    )
+    gl, gr = pan_gains(pan)
+    left += (sl * gl + sr * gr * 0.35) * shimmer_env * 0.075
+    right += (sr * gr + sl * gl * 0.35) * shimmer_env * 0.075
+    return left, right
+
+
+def make_melody():
+    """Quiet, low humming line in the D3-A3 register (soft sine, no edge)."""
+    notes = [
+        (0.55, 0.70, 146.83),  # D3
+        (1.15, 0.70, 185.00),  # F#3
+        (1.78, 0.85, 220.00),  # A3
+        (2.55, 0.85, 185.00),  # F#3 (hold)
+        (3.25, 0.70, 220.00),  # A3
+        (3.75, 0.70, 185.00),  # F#3
+        (4.25, 0.60, 146.83),  # D3 (resolution)
+    ]
+    left = np.zeros(N)
+    right = np.zeros(N)
+    attack = 0.18
+    release = 0.45
+    for start, hold, freq in notes:
+        length = hold + release
+        i0 = int(round(start * SR))
+        n = min(int(length * SR), N - i0)
+        if n <= 0:
+            continue
+        tt = np.arange(n) / SR
+        # Very smooth attack and long release, with a held middle.
+        e = np.ones(n)
+        na = min(n, int(attack * SR))
+        e[:na] = np.sin(np.linspace(0.0, np.pi * 0.5, na)) ** 2
+        nr = min(n, int(release * SR))
+        e[n - nr :] *= np.cos(np.linspace(0.0, np.pi * 0.5, nr)) ** 2
+        # Slow, subtle vibrato arrives after the note has settled.
+        vib_depth = 0.003 * np.clip((tt - 0.20) / 0.30, 0.0, 1.0)
+        vibrato = vib_depth * np.sin(2.0 * np.pi * 4.2 * tt)
+        for cents, pan, amp in ((-3.0, 0.42, 0.060), (3.0, 0.58, 0.053)):
+            f = freq * 2.0 ** (cents / 1200.0)
+            phase = 2.0 * np.pi * np.cumsum(f * (1.0 + vibrato)) / SR
+            # Nearly pure fundamental: dark, humming, no bright harmonics.
+            tone = np.sin(phase) + 0.07 * np.sin(2.0 * phase)
+            gl, gr = pan_gains(pan)
+            left[i0 : i0 + n] += tone * e * amp * gl
+            right[i0 : i0 + n] += tone * e * amp * gr
+    return left, right
+
+
+def add_crackles(rng, left, right, count, t0, t1, weight, gain):
+    """Adds gentle, sparse fire crackles: tiny band-passed noise pops."""
     for _ in range(count):
         u = rng.random()
-        if density_curve is not None:
-            # sample position via rejection against the density curve
-            for _try in range(8):
-                u = rng.random()
-                if rng.random() < density_curve(u):
-                    break
+        for _try in range(12):
+            candidate = rng.random()
+            if rng.random() < weight(t0 + (t1 - t0) * candidate):
+                u = candidate
+                break
         t = t0 + (t1 - t0) * u
+        lo = rng.uniform(700.0, 2200.0)
+        hi = min(8500.0, lo * rng.uniform(1.8, 3.2))
+        dur = rng.uniform(0.003, 0.022)
+        n = max(12, int(dur * SR))
+        tt = np.arange(n) / SR
+        body = rng.standard_normal(n) * np.exp(
+            -tt / rng.uniform(0.0015, 0.006)
+        )
+        body *= 1.0 - np.exp(-tt / 0.0004)
+        pop = bandpass(body, lo, hi)
+        pop /= np.max(np.abs(pop)) + 1e-9
         i = int(t * SR)
-        if i >= n - 1:
+        if i >= N - 1:
             continue
-        lo = rng.uniform(900.0, 2400.0)
-        hi = lo * rng.uniform(1.6, 3.2)
-        length = rng.uniform(0.004, 0.035)
-        p = pop(rng, length, lo, hi)
-        m = min(len(p), n - i)
-        pan = rng.uniform(0.25, 0.75)
-        gain = amp * rng.uniform(0.25, 1.0)
-        left[i : i + m] += p[:m] * gain * (1.0 - pan)
-        right[i : i + m] += p[:m] * gain * pan
+        m = min(n, N - i)
+        gl, gr = pan_gains(rng.uniform(0.2, 0.8))
+        a = gain * rng.uniform(0.30, 1.0)
+        left[i : i + m] += pop[:m] * a * gl
+        right[i : i + m] += pop[:m] * a * gr
 
 
-def stereo_noise(rng, n, lo, hi, order=2):
-    l = bandpass(rng.standard_normal(n), lo, hi, order)
-    r = bandpass(rng.standard_normal(n), lo, hi, order)
-    return l, r
-
-
-def normalize(l, r, peak=0.86, drive=1.0):
-    x = np.stack([l, r], axis=-1)
-    m = np.max(np.abs(x)) + 1e-9
-    x = x / m
-    if drive != 1.0:
-        x = np.tanh(x * drive) / np.tanh(drive)
-    x = x * peak
-    return x
-
-
-def save(name, left, right, peak=0.84, drive=1.0):
-    x = normalize(left, right, peak, drive)
-    path = OUT / name
-    sf.write(str(path), x.astype(np.float32), SR, format="OGG", subtype="VORBIS")
-    print(f"{name}: {len(left) / SR:.2f}s peak={np.max(np.abs(x)):.2f} rms={np.sqrt(np.mean(x * x)):.3f}")
-
-
-def make_fire_bed():
-    rng = np.random.default_rng(1001)
-    dur = 6.0
+def make_ir(rng, dur=2.4, decay=0.55):
+    """Soft synthesized reverb impulse response (stereo, energy normalized)."""
     n = int(dur * SR)
-    t = np.arange(n) / SR
-    # low roar: two decorrelated low-passed noise beds with slow drift
-    rl, rr = stereo_noise(rng, n, 45.0, 320.0)
-    slow = 0.72 + 0.28 * np.sin(t * 2.1 + 0.4) * np.sin(t * 0.9 + 1.3)
-    roar_l = rl * slow * 0.9
-    roar_r = rr * (0.72 + 0.28 * np.sin(t * 1.7 + 2.0) * np.sin(t * 1.1 + 0.2)) * 0.9
-    # mid crackle hiss
-    hl, hr = stereo_noise(rng, n, 900.0, 4800.0)
-    flick = 0.55 + 0.45 * lowpass(rng.standard_normal(n), 9.0, 2) * 6.0
-    flick = np.clip(flick, 0.25, 1.6)
-    hiss_l = hl * flick * 0.24
-    hiss_r = hr * flick * 0.24
-    left = roar_l + hiss_l
-    right = roar_r + hiss_r
-    density = lambda u: 0.35 + 0.65 * np.exp(-((u - 0.55) ** 2) / 0.09)
-    add_crackles(rng, left, right, 170, 0.18, 5.55, amp=0.55, density_curve=density)
-    env = adsr_env(
-        n,
-        [(0.0, 0.0), (0.30, 0.55), (0.82, 0.62), (0.95, 0.95), (1.6, 0.82), (2.55, 0.72),
-         (3.06, 0.80), (3.25, 1.05), (4.2, 0.92), (4.75, 0.62), (5.35, 0.26), (5.95, 0.0)],
+    tt = np.arange(n) / SR
+    envelope = np.exp(-tt / decay)
+    ir_l = highpass(lowpass(rng.standard_normal(n), 3800.0), 180.0) * envelope
+    ir_r = highpass(lowpass(rng.standard_normal(n), 3800.0), 180.0) * envelope
+    fade = int(0.012 * SR)
+    ramp = np.sin(np.linspace(0.0, np.pi * 0.5, fade)) ** 2
+    ir_l[:fade] *= ramp
+    ir_r[:fade] *= ramp
+    ir_l /= np.sqrt(np.sum(ir_l * ir_l)) + 1e-12
+    ir_r /= np.sqrt(np.sum(ir_r * ir_r)) + 1e-12
+    return ir_l, ir_r
+
+
+def make_theme():
+    pad_l, pad_r = make_pad()
+    air_l, air_r = make_air()
+    melody_l, melody_r = make_melody()
+
+    crackle_l = np.zeros(N)
+    crackle_r = np.zeros(N)
+    rng = np.random.default_rng(1303)
+
+    def crackle_weight(t):
+        burn1 = np.exp(-((t - 1.65) / 0.72) ** 2)
+        burn2 = np.exp(-((t - 3.85) / 0.68) ** 2)
+        return min(1.0, 0.10 + 0.95 * max(burn1, burn2))
+
+    add_crackles(
+        rng, crackle_l, crackle_r, 82, 0.35, 4.95, crackle_weight, gain=0.24
     )
-    save("fire_bed.ogg", left * env, right * env, peak=0.80, drive=1.15)
 
+    dry_l = pad_l + air_l + melody_l + crackle_l
+    dry_r = pad_r + air_r + melody_r + crackle_r
 
-def make_ignite():
-    rng = np.random.default_rng(2002)
-    dur = 1.7
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    l = np.zeros(n)
-    r = np.zeros(n)
-    # sweeping airy whoosh assembled from overlapping band-passed noise layers
-    layers = [(220.0, 520.0, 0.10, 0.46), (480.0, 1000.0, 0.16, 0.42), (950.0, 1900.0, 0.22, 0.38),
-              (1800.0, 3400.0, 0.27, 0.30), (3000.0, 5600.0, 0.30, 0.22)]
-    for lo, hi, center, width in layers:
-        nl = bandpass(rng.standard_normal(n), lo, hi)
-        nr = bandpass(rng.standard_normal(n), lo, hi)
-        e = np.exp(-((t - center) ** 2) / (2.0 * width * width)) + 0.55 * np.exp(-np.maximum(t - center, 0.0) / 0.30) * (t >= center)
-        l += nl * e
-        r += nr * e
-    # warm low thump
-    freq = 112.0 * np.exp(-t * 2.4) + 52.0
-    phase = 2.0 * np.pi * np.cumsum(freq) / SR
-    thump = np.sin(phase) * np.exp(-t * 5.5) * (1.0 - np.exp(-t * 60.0))
-    l += thump * 0.9
-    r += thump * 0.9
-    env = adsr_env(n, [(0.0, 0.0), (0.02, 0.25), (0.30, 1.0), (0.8, 0.42), (1.35, 0.10), (1.68, 0.0)])
-    l *= env
-    r *= env
-    add_crackles(rng, l, r, 34, 0.05, 1.15, amp=0.5)
-    save("ignite.ogg", l, r, peak=0.82, drive=1.25)
+    send_l = pad_l * 0.50 + air_l * 0.35 + melody_l * 0.85 + crackle_l * 0.45
+    send_r = pad_r * 0.50 + air_r * 0.35 + melody_r * 0.85 + crackle_r * 0.45
+    ir_l, ir_r = make_ir(np.random.default_rng(1404))
+    wet_l = fftconvolve(send_l, ir_l, mode="full")[:N] * 0.42
+    wet_r = fftconvolve(send_r, ir_r, mode="full")[:N] * 0.42
 
+    left = highpass(dry_l + wet_l, 28.0)
+    right = highpass(dry_r + wet_r, 28.0)
 
-def make_burn_whoosh():
-    rng = np.random.default_rng(3003)
-    dur = 2.6
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    l = np.zeros(n)
-    r = np.zeros(n)
-    # deep ignition boom
-    freq = 88.0 * np.exp(-t * 1.8) + 36.0
-    phase = 2.0 * np.pi * np.cumsum(freq) / SR
-    boom = np.sin(phase) * np.exp(-t * 2.6) * (1.0 - np.exp(-t * 40.0))
-    l += boom * 1.1
-    r += boom * 1.1
-    # roaring low-mid swell
-    rl = bandpass(rng.standard_normal(n), 60.0, 520.0)
-    rr = bandpass(rng.standard_normal(n), 60.0, 520.0)
-    swell = adsr_env(n, [(0.0, 0.0), (0.10, 0.30), (0.34, 1.0), (0.9, 0.62), (1.6, 0.25), (2.5, 0.0)])
-    l += rl * swell * 1.15
-    r += rr * swell * 1.15
-    # airy sweep over the top
-    layers = [(260.0, 620.0, 0.20, 0.42), (560.0, 1250.0, 0.30, 0.44), (1100.0, 2300.0, 0.38, 0.40),
-              (2100.0, 4200.0, 0.44, 0.34), (3600.0, 6500.0, 0.48, 0.26)]
-    for lo, hi, center, width in layers:
-        nl = bandpass(rng.standard_normal(n), lo, hi)
-        nr = bandpass(rng.standard_normal(n), lo, hi)
-        e = np.exp(-((t - center) ** 2) / (2.0 * width * width)) + 0.5 * np.exp(-np.maximum(t - center, 0.0) / 0.42) * (t >= center)
-        l += nl * e * 0.9
-        r += nr * e * 0.9
-    env = adsr_env(n, [(0.0, 1.0), (1.5, 1.0), (2.0, 0.45), (2.58, 0.0)])
-    l *= env
-    r *= env
-    add_crackles(rng, l, r, 70, 0.08, 1.9, amp=0.55)
-    save("burn_whoosh.ogg", l, r, peak=0.88, drive=1.5)
+    # Shared release: ambience, melody, crackles and reverb all fade together
+    # over a long, smooth cosine-squared curve.
+    release = np.ones(N)
+    i0 = int(T_RELEASE_START * SR)
+    i1 = int(T_RELEASE_END * SR)
+    release[i0:i1] = np.cos(
+        np.linspace(0.0, np.pi * 0.5, i1 - i0)
+    ) ** 2
+    release[i1:] = 0.0
+    # Short fade-in to guarantee a clean start.
+    fade_in = int(0.12 * SR)
+    release[:fade_in] *= np.sin(np.linspace(0.0, np.pi * 0.5, fade_in)) ** 2
+    left *= release
+    right *= release
+
+    x = np.stack([left, right], axis=-1)
+    x = normalize_peak(x, 0.60)
+    path = OUT / "cinder_theme.ogg"
+    sf.write(str(path), x.astype(np.float32), SR, format="OGG", subtype="VORBIS")
+    rms = np.sqrt(np.mean(x * x))
+    print(
+        f"{path.name}: {N / SR:.2f}s peak={np.max(np.abs(x)):.3f} "
+        f"rms={rms:.4f} ({20.0 * np.log10(rms + 1e-12):.1f} dBFS)"
+    )
 
 
 if __name__ == "__main__":
-    make_fire_bed()
-    make_ignite()
-    make_burn_whoosh()
+    make_theme()

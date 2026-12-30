@@ -24,9 +24,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Makes the mod's own OGG sound files playable without depending on Fabric API
- * or on a mod resource pack: after every sound reload, the three Cinder sound
- * events are registered directly in the sound manager, backed by streams opened
- * from the mod's classpath/jar.
+ * or on a mod resource pack: after every sound reload, the Cinder sound cue is
+ * registered directly in the sound manager, backed by a stream opened from the
+ * mod's classpath/jar.
  */
 @Mixin(SoundManager.class)
 public abstract class SoundManagerMixin {
@@ -47,9 +47,7 @@ public abstract class SoundManagerMixin {
             at = @At("TAIL")
     )
     private void cinder$registerSounds(@Coerce Object soundList, ResourceManager resourceManager, Profiler profiler, CallbackInfo ci) {
-        register("fire_bed");
-        register("ignite");
-        register("burn_whoosh");
+        register("cinder_theme");
         soundSystem.reloadSounds();
     }
 

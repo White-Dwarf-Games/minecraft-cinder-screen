@@ -19,9 +19,7 @@ public final class CinderSounds {
     public static final String NAMESPACE = CinderSplashClient.MOD_ID;
     public static final Logger LOGGER = LoggerFactory.getLogger("Cinder Splash");
 
-    public static final SoundEvent FIRE_BED = SoundEvent.of(new Identifier(NAMESPACE, "fire_bed"));
-    public static final SoundEvent IGNITE = SoundEvent.of(new Identifier(NAMESPACE, "ignite"));
-    public static final SoundEvent BURN_WHOOSH = SoundEvent.of(new Identifier(NAMESPACE, "burn_whoosh"));
+    public static final SoundEvent CINDER_THEME = SoundEvent.of(new Identifier(NAMESPACE, "cinder_theme"));
 
     private CinderSounds() {
     }

@@ -29,7 +29,7 @@ volume=1.0
 ```
 
 - `enabled=false` disables the cinematic entirely and leaves the vanilla splash and title screen untouched.
-- `volume` (0.0–1.0) scales the cinematic sound effects. Minecraft's own master volume still applies.
+- `volume` (0.0–1.0) scales the cinematic sound cue. Minecraft's own master volume still applies.
 
 ## Wordmark
 
@@ -40,7 +40,7 @@ The CINDER wordmark is the **Ember Sigil** design: set in Bookman Old Style Bold
 - **Real-time shaders, not video.** The burn fronts, wordmarks, glow, bloom and particles are evaluated per pixel by GLSL 150 shaders from baked SDF textures and a tileable noise texture. There is no video decoding, no frame-sequence playback, no per-frame texture uploads and no per-frame disk I/O. The output is resolution independent.
 - **Live menu reveal.** During the final burn the mod draws the actual `TitleScreen` (panorama, logo, buttons, splash text) into the main framebuffer first, then composites the burning splash over it, so the reveal shows the real menu rather than a recording.
 - **Particles** are a single static vertex buffer animated analytically in the vertex shader.
-- **Audio** uses three original, offline-synthesized OGG Vorbis clips (`fire_bed`, `ignite`, `burn_whoosh`) played through Minecraft's sound engine. Title-screen music is left alone. The clips are registered directly with the sound manager, which is why Fabric API is not needed.
+- **Audio** uses one original, offline-synthesized OGG Vorbis cue (`cinder_theme`, 5.5 s) played through Minecraft's sound engine: a soft warm pad, a quiet low humming melody, airy breath and high glassy shimmer with sparse fire crackles through the burns, following the timeline and fading out over a long smooth release together with the ember tail. Title-screen music is left alone. The cue is registered directly with the sound manager, which is why Fabric API is not needed.
 - **Safety.** If the renderer fails to initialize or draw, the error is logged and the overlay is dropped, falling back to the vanilla title screen. GL state touched by the renderer is saved and restored, including Minecraft's shader and vertex-buffer caches.
 
 ## Build
@@ -58,7 +58,7 @@ The mod jar is written to `build/libs/cinder-splash-1.0.0.jar` (`-sources.jar` a
 `tools/` holds the reproducible asset and verification scripts:
 
 - `bake_assets.py` – bakes the Mojang and CINDER SDF wordmark textures and the noise texture. The CINDER wordmark is typeset from `C:\Windows\Fonts\BOOKOSB.TTF` (Bookman Old Style Bold) and the star crest geometry lives in `render_cinder_mask()`; re-run `python tools/bake_assets.py` after changing it.
-- `bake_sounds.py` – synthesizes the three OGG sound effects.
+- `bake_sounds.py` – synthesizes the continuous gentle OGG cue (`cinder_theme.ogg`).
 - `preview.py` – offline preview renderer used to tune the shaders.
 - `sheet.py` – builds a contact sheet from preview frames.
 - `preview/ingame/` and `preview/_ingame_sheet.png` – frames captured from a real Fabric development client run at 854×480 (the default dev window size), covering the full timeline plus the final idle menu.

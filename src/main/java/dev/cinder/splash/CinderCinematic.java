@@ -26,9 +26,7 @@ public final class CinderCinematic {
     private static boolean rendererFailed;
     private static float time;
     private static long lastNanos;
-    private static boolean sFire;
-    private static boolean sIgnite;
-    private static boolean sWhoosh;
+    private static boolean sTheme;
 
     private CinderCinematic() {
     }
@@ -62,9 +60,7 @@ public final class CinderCinematic {
         tailActive = false;
         time = 0.0f;
         lastNanos = System.nanoTime();
-        sFire = false;
-        sIgnite = false;
-        sWhoosh = false;
+        sTheme = false;
         CinderDiagnostics.startTrace();
     }
 
@@ -96,17 +92,9 @@ public final class CinderCinematic {
     }
 
     public static void updateSounds() {
-        if (!sFire) {
-            sFire = true;
-            CinderSounds.play(CinderSounds.FIRE_BED, 0.55f, 1.0f);
-        }
-        if (!sIgnite && time >= T_LOGO_START) {
-            sIgnite = true;
-            CinderSounds.play(CinderSounds.IGNITE, 0.80f, 1.0f);
-        }
-        if (!sWhoosh && time >= T_FULL_START) {
-            sWhoosh = true;
-            CinderSounds.play(CinderSounds.BURN_WHOOSH, 0.90f, 1.0f);
+        if (!sTheme) {
+            sTheme = true;
+            CinderSounds.play(CinderSounds.CINDER_THEME, 0.82f, 1.0f);
         }
     }
 

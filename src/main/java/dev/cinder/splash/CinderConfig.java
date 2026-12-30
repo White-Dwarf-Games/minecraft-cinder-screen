@@ -58,7 +58,7 @@ public final class CinderConfig {
                 try (OutputStream out = Files.newOutputStream(path)) {
                     props.store(out, "Cinder Splash\n"
                             + "enabled: show the Cinder burn cinematic on the first title screen of each launch\n"
-                            + "volume: 0.0 - 1.0 multiplier applied to the splash sound effects");
+                            + "volume: 0.0 - 1.0 multiplier applied to the splash sound cue");
                 }
             } catch (IOException e) {
                 CinderSplashClient.LOGGER.warn("Could not write default config {}", path, e);
