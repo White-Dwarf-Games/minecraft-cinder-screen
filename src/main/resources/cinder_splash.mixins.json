@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.cinder.splash.mixin",
   "compatibilityLevel": "JAVA_17",
-  "client": ["SplashOverlayMixin", "GameRendererMixin", "SoundManagerMixin", "TitleScreenAccessor", "ShaderProgramAccessor"],
+  "client": ["SplashOverlayMixin", "GameRendererMixin", "MinecraftClientMixin", "WindowMixin", "SoundManagerMixin", "TitleScreenAccessor", "ShaderProgramAccessor"],
   "injectors": { "defaultRequire": 1 }
 }

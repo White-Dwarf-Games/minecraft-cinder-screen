@@ -65,6 +65,7 @@ public final class CinderCinematic {
         sFire = false;
         sIgnite = false;
         sWhoosh = false;
+        CinderDiagnostics.startTrace();
     }
 
     /**

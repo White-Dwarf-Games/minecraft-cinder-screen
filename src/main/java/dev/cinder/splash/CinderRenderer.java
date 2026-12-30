@@ -5,7 +5,10 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -17,6 +20,8 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.resource.Resource;
 import net.minecraft.util.Identifier;
+import org.lwjgl.opengl.ARBTimerQuery;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
@@ -48,6 +53,8 @@ public final class CinderRenderer {
     private final MinecraftClient client;
     private boolean initialized;
     private boolean failed;
+    private int diagnosticFrames;
+    private final ArrayDeque<GpuTimer> pendingGpuTimers = new ArrayDeque<>();
 
     // programs
     private int progCine;
@@ -125,6 +132,60 @@ public final class CinderRenderer {
             failed = true;
             release();
             throw new RuntimeException("Cinder renderer initialization failed", t);
+        }
+    }
+
+    /**
+     * Initializes and primes the complete render pipeline before the cinematic
+     * timer starts. This must run on the render thread with the GL context current.
+     */
+    public void warmUp(int width, int height) {
+        long warmUpStart = System.nanoTime();
+        ensureInitialized();
+        int hw = Math.max(1, width / 2);
+        int hh = Math.max(1, height / 2);
+        int qw = Math.max(1, width / 4);
+        int qh = Math.max(1, height / 4);
+        ensureTargets(hw, hh, qw, qh);
+
+        GlState state = GlState.push();
+        try {
+            // Exercise every program against the real-size targets while the
+            // loading screen is still visible. Nothing is drawn into Minecraft's
+            // main framebuffer, so the first cinematic frame has no lazy GL work.
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboHalfA);
+            GlStateManager._viewport(0, 0, hw, hh);
+            GlStateManager._disableBlend();
+            GlStateManager._clearColor(0f, 0f, 0f, 0f);
+            GlStateManager._clear(GL11.GL_COLOR_BUFFER_BIT, false);
+            float lhh = Math.min(0.75f * hw, hh) * 0.125f;
+            drawCine(0.0f, hw, hh, 4f * lhh, lhh, cinderHalfW(hw, hh), cinderHalfH(hw, hh), 1f);
+            GlStateManager._enableBlend();
+            GlStateManager._blendFunc(GL11.GL_ONE, GL11.GL_ONE);
+            drawParticles(0.0f, 1.0f, hw, hh);
+
+            for (int unit = 0; unit < TEX_UNITS; unit++) {
+                bindTexture(unit, texNoise);
+            }
+            blurPass(texHalfA, hw, hh, fboHalfB, hw, hh, 1f, 0f, 1.0f);
+            blurPass(texHalfB, hw, hh, fboQuarterA, qw, qh, 0f, 1f, 1.15f);
+            blurPass(texQuarterA, qw, qh, fboQuarterB, qw, qh, 1f, 0f, 1.15f);
+            blurPass(texQuarterB, qw, qh, fboQuarterA, qw, qh, 0f, 1f, 1.15f);
+
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboHalfA);
+            GlStateManager._viewport(0, 0, hw, hh);
+            GlStateManager._disableBlend();
+            GlStateManager._glUseProgram(progBloom);
+            bindTexture(0, texHalfB);
+            bindTexture(1, texQuarterA);
+            GL20.glUniform1f(uBloomStrength, BLOOM_STRENGTH);
+            GlStateManager._glBindVertexArray(emptyVao);
+            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+        } finally {
+            state.pop();
+            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                    "Cinder renderer warm-up took %.2f ms (%dx%d)",
+                    (System.nanoTime() - warmUpStart) / 1.0e6, width, height));
         }
     }
 
@@ -504,14 +565,40 @@ public final class CinderRenderer {
 
     // --------------------------------------------------------------- drawing
 
+    private record GpuTimer(int query, int frame) {}
+
+    private void pollGpuTimers() {
+        if (pendingGpuTimers.isEmpty()) {
+            return;
+        }
+        Iterator<GpuTimer> timers = pendingGpuTimers.iterator();
+        while (timers.hasNext()) {
+            GpuTimer timer = timers.next();
+            if (GL15.glGetQueryObjecti(timer.query(), GL15.GL_QUERY_RESULT_AVAILABLE) == 0) {
+                continue;
+            }
+            long nanos = ARBTimerQuery.glGetQueryObjectui64(timer.query(), GL15.GL_QUERY_RESULT);
+            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                    "Cinder GPU frame %d: %.2f ms", timer.frame(), nanos / 1.0e6));
+            GL15.glDeleteQueries(timer.query());
+            timers.remove();
+        }
+    }
+
     public void renderOverlayFrame(DrawContext ctx, Screen screen, int mouseX, int mouseY, float delta, float time) {
+        pollGpuTimers();
+        long frameStart = System.nanoTime();
+        int diagnosticFrame = diagnosticFrames;
+        boolean diagnose = false;
         ensureInitialized();
         Framebuffer main = client.getFramebuffer();
         int w = main.textureWidth;
         int h = main.textureHeight;
         boolean drawMenu = time >= CinderCinematic.T_FULL_START;
         boolean tailFrame = time >= CinderCinematic.T_FULL_END;
+        long menuNanos = 0L;
         if (drawMenu && screen != null) {
+            long menuStart = System.nanoTime();
             // Render the live title screen into the main frame buffer first so
             // the burning splash can reveal it in place. The frame buffer is
             // cleared to black underneath so nothing from the previous splash
@@ -523,19 +610,52 @@ public final class CinderRenderer {
             GlStateManager._clear(GL11.GL_COLOR_BUFFER_BIT, false);
             screen.renderWithTooltip(ctx, mouseX, mouseY, delta);
             ctx.draw();
+            menuNanos = System.nanoTime() - menuStart;
             if (CinderCapture.isEnabled()) {
                 CinderCapture.afterMenuFrame(client, time);
             }
         }
+        int gpuQuery = diagnose && GL.getCapabilities().GL_ARB_timer_query ? GL15.glGenQueries() : 0;
+        if (gpuQuery != 0) {
+            GL15.glBeginQuery(ARBTimerQuery.GL_TIME_ELAPSED, gpuQuery);
+        }
         GlState state = GlState.push();
         try {
             beginMainPass(main, w, h);
-            composite(time, w, h, !tailFrame, !tailFrame, CinderCinematic.tailFade(), main.fbo);
+            boolean fxActive = time >= CinderCinematic.T_LOGO_START;
+            if (fxActive) {
+                composite(time, w, h, !tailFrame, !tailFrame, CinderCinematic.tailFade(), main.fbo, diagnose);
+            } else {
+                // Plain red-to-black fade: one full-screen shader pass only.
+                GlStateManager._enableBlend();
+                GlStateManager._blendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+                float lhh = Math.min(0.75f * w, h) * 0.125f;
+                drawCine(time, w, h, 4f * lhh, lhh, cinderHalfW(w, h), cinderHalfH(w, h), 0f);
+                if (diagnose) {
+                    CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                            "Cinder frame passes: red-fade only, %.2f ms", (System.nanoTime() - frameStart) / 1.0e6));
+                }
+            }
             if (CinderCapture.isEnabled()) {
                 CinderCapture.afterOverlayFrame(client, time);
             }
         } finally {
             state.pop();
+            if (gpuQuery != 0) {
+                GL15.glEndQuery(ARBTimerQuery.GL_TIME_ELAPSED);
+                pendingGpuTimers.addLast(new GpuTimer(gpuQuery, diagnosticFrame + 1));
+            }
+            if (diagnose) {
+                diagnosticFrames++;
+                CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                        "Cinder frame %d at t=%.3fs: total %.2f ms",
+                        diagnosticFrame + 1, time, (System.nanoTime() - frameStart) / 1.0e6));
+            }
+            if (drawMenu && time < CinderCinematic.T_FULL_START + 0.2f) {
+                CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                        "Cinder reveal frame t=%.3fs: menu %.1f ms, overlay total %.1f ms",
+                        time, menuNanos / 1.0e6, (System.nanoTime() - frameStart) / 1.0e6));
+            }
         }
     }
 
@@ -550,7 +670,7 @@ public final class CinderRenderer {
         GlState state = GlState.push();
         try {
             beginMainPass(main, w, h);
-            composite(time, w, h, false, false, CinderCinematic.tailFade(), main.fbo);
+            composite(time, w, h, false, false, CinderCinematic.tailFade(), main.fbo, false);
             if (CinderCapture.isEnabled()) {
                 CinderCapture.afterTailFrame(client, time);
             }
@@ -568,12 +688,19 @@ public final class CinderRenderer {
         GlStateManager._colorMask(true, true, true, true);
     }
 
-    private void composite(float time, int w, int h, boolean drawBase, boolean drawEmission, float tailFade, int mainFbo) {
+    private void composite(float time, int w, int h, boolean drawBase, boolean drawEmission, float tailFade,
+                           int mainFbo, boolean diagnose) {
+        long stageStart = System.nanoTime();
+        long targetNanos;
+        long emissionNanos;
+        long blurNanos;
         int hw = Math.max(1, w / 2);
         int hh = Math.max(1, h / 2);
         int qw = Math.max(1, w / 4);
         int qh = Math.max(1, h / 4);
         ensureTargets(hw, hh, qw, qh);
+        targetNanos = System.nanoTime() - stageStart;
+        stageStart = System.nanoTime();
 
         // 1. half-resolution emission source + additive particles (bloom input)
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboHalfA);
@@ -588,6 +715,8 @@ public final class CinderRenderer {
         GlStateManager._enableBlend();
         GlStateManager._blendFunc(GL11.GL_ONE, GL11.GL_ONE);
         drawParticles(time, tailFade, hw, hh);
+        emissionNanos = System.nanoTime() - stageStart;
+        stageStart = System.nanoTime();
 
         // 2. separable Gaussian blur chain: half -> half -> quarter -> quarter -> quarter
         for (int unit = 0; unit < TEX_UNITS; unit++) {
@@ -597,6 +726,8 @@ public final class CinderRenderer {
         blurPass(texHalfB, hw, hh, fboQuarterA, qw, qh, 0f, 1f, 1.15f);
         blurPass(texQuarterA, qw, qh, fboQuarterB, qw, qh, 1f, 0f, 1.15f);
         blurPass(texQuarterB, qw, qh, fboQuarterA, qw, qh, 0f, 1f, 1.15f);
+        blurNanos = System.nanoTime() - stageStart;
+        stageStart = System.nanoTime();
 
         // 3. main frame buffer: premultiplied scene layer over the live menu
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, mainFbo);
@@ -620,6 +751,12 @@ public final class CinderRenderer {
         GL20.glUniform1f(uBloomStrength, BLOOM_STRENGTH);
         GlStateManager._glBindVertexArray(emptyVao);
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+        if (diagnose) {
+            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                    "Cinder frame passes: targets %.2f ms, emission %.2f ms, blur %.2f ms, composite %.2f ms",
+                    targetNanos / 1.0e6, emissionNanos / 1.0e6, blurNanos / 1.0e6,
+                    (System.nanoTime() - stageStart) / 1.0e6));
+        }
     }
 
     private static float cinderHalfW(int w, int h) {

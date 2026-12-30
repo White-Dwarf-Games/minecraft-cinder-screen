@@ -2,6 +2,7 @@ package dev.cinder.splash.mixin;
 
 import dev.cinder.splash.CinderCapture;
 import dev.cinder.splash.CinderCinematic;
+import dev.cinder.splash.CinderDiagnostics;
 import dev.cinder.splash.CinderRenderer;
 import dev.cinder.splash.CinderSplashClient;
 import net.minecraft.client.MinecraftClient;
@@ -19,8 +20,14 @@ public abstract class GameRendererMixin {
     @Final
     MinecraftClient client;
 
+    @Inject(method = "render", at = @At("HEAD"))
+    private void cinder$renderHead(float tickDelta, long startTime, boolean tick, CallbackInfo ci) {
+        CinderDiagnostics.gameHead();
+    }
+
     @Inject(method = "render", at = @At("TAIL"))
     private void cinder$renderTail(float tickDelta, long startTime, boolean tick, CallbackInfo ci) {
+        CinderDiagnostics.gameTail();
         try {
             if (CinderCinematic.isTailActive()) {
                 float time = CinderCinematic.advance();
