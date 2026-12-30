@@ -31,6 +31,10 @@ volume=1.0
 - `enabled=false` disables the cinematic entirely and leaves the vanilla splash and title screen untouched.
 - `volume` (0.0–1.0) scales the cinematic sound effects. Minecraft's own master volume still applies.
 
+## Wordmark
+
+The CINDER wordmark is the **Ember Sigil** design: set in Bookman Old Style Bold with wide tracking, with a solid four-point star crest fused onto the top-left corner of the C. It is baked into `cinder_sdf.png` as a signed-distance texture (R = distance field, G = tight ink blur, B = wide ink blur), so the shader can draw crisp edges, a warm ember rim and bloom at any resolution.
+
 ## How it works
 
 - **Real-time shaders, not video.** The burn fronts, wordmarks, glow, bloom and particles are evaluated per pixel by GLSL 150 shaders from baked SDF textures and a tileable noise texture. There is no video decoding, no frame-sequence playback, no per-frame texture uploads and no per-frame disk I/O. The output is resolution independent.
@@ -53,7 +57,7 @@ The mod jar is written to `build/libs/cinder-splash-1.0.0.jar` (`-sources.jar` a
 
 `tools/` holds the reproducible asset and verification scripts:
 
-- `bake_assets.py` – bakes the Mojang and CINDER SDF wordmark textures and the noise texture.
+- `bake_assets.py` – bakes the Mojang and CINDER SDF wordmark textures and the noise texture. The CINDER wordmark is typeset from `C:\Windows\Fonts\BOOKOSB.TTF` (Bookman Old Style Bold) and the star crest geometry lives in `render_cinder_mask()`; re-run `python tools/bake_assets.py` after changing it.
 - `bake_sounds.py` – synthesizes the three OGG sound effects.
 - `preview.py` – offline preview renderer used to tune the shaders.
 - `sheet.py` – builds a contact sheet from preview frames.

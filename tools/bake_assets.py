@@ -2,10 +2,12 @@
 
 Outputs (src/main/resources/assets/cinder_splash/textures/gui/cinder/):
   mojang_sdf.png   2048x512  R = signed distance, G = tight ink blur, B = wide ink blur
-  cinder_sdf.png   2048x512  same layout, typeset locally in Arial Black
+  cinder_sdf.png   2048x512  same layout, typeset locally in Bookman Old Style
+                              Bold with the Ember Sigil star crest on the C
   noise.png        512x512   R = low fbm, G = mid fbm, B = high fbm, A = fine grain
 """
 import io
+import math
 import os
 import zipfile
 from pathlib import Path
@@ -20,7 +22,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 W, H = 2048, 512
 SPREAD = 32.0  # baked pixels represented by half of the SDF range
-FONT = r"C:\Windows\Fonts\ariblk.ttf"
+FONT = r"C:\Windows\Fonts\BOOKOSB.TTF"
 
 
 def signed_distance(mask: np.ndarray, spread: float) -> np.ndarray:
@@ -71,16 +73,17 @@ def bake_mojang() -> None:
 
 
 def render_cinder_mask() -> np.ndarray:
+    """CINDER wordmark: concept 01 "Ember Sigil" (Bookman serif + star crest)."""
     text = "CINDER"
     # measure at a reference size, then scale to the target cap height
     ref = ImageFont.truetype(FONT, 400)
     box = ref.getbbox("C")
     cap_ref = box[3] - box[1]
-    target_cap = 322.0
+    target_cap = 314.0
     size = int(round(400 * target_cap / cap_ref))
     ss = 2
     font = ImageFont.truetype(FONT, size * ss)
-    tracking = round(size * ss * 0.04)
+    tracking = round(size * ss * 0.03)
     advances = [font.getlength(ch) for ch in text]
     total = sum(advances) + tracking * (len(text) - 1)
     big = Image.new("L", (W * ss, H * ss), 0)
@@ -95,6 +98,48 @@ def render_cinder_mask() -> np.ndarray:
         x += adv + tracking
     big = big.resize((W, H), Image.Resampling.LANCZOS)
     mask = np.array(big) > 127
+
+    # Ember Sigil: a four-point star fused onto the top-left corner of the C,
+    # matching concept 01 (star width 0.72 * cap height, enlarged 1.25x).
+    # The shader paints the whole SDF in one ink, so the star is unioned
+    # straight into the wordmark with no outline between the two.
+    ys, xs = np.where(mask)
+    ymin0, ymax0 = ys.min(), ys.max()
+    ink_h0 = ymax0 - ymin0 + 1
+    xmin0 = xs.min()
+    ink_w0 = xs.max() - xmin0 + 1
+    star_size = int(round(ink_h0 * 0.72 * 1.25))
+    star_cx = xmin0 + ink_w0 * 0.053
+    star_cy = ymin0 + ink_h0 * 0.07
+    # The enlarged crest reaches above the cap line, so nudge the wordmark down
+    # until the top point clears the texture edge.
+    star_top = star_cy - 0.48 * star_size
+    dy = max(0, int(math.ceil(6.0 - star_top)))
+    if dy:
+        shifted = np.zeros_like(mask)
+        shifted[dy:, :] = mask[:-dy, :]
+        mask = shifted
+        star_cy += dy
+
+    half = star_size / 2.0
+    star = Image.new("L", (star_size, star_size), 0)
+    ds = ImageDraw.Draw(star)
+    pts = []
+    for i in range(8):
+        ang = -math.pi / 2 + i * math.pi / 4
+        rad = (star_size * 0.48) if i % 2 == 0 else (star_size * 0.48 * 0.20)
+        pts.append((half + rad * math.cos(ang), half + rad * math.sin(ang)))
+    ds.polygon(pts, fill=255)
+    sx = int(round(star_cx - half))
+    sy = int(round(star_cy - half))
+    star_arr = np.array(star) > 127
+    # clip the star to the texture and melt it into the C
+    x0, y0 = max(0, sx), max(0, sy)
+    x1, y1 = min(W, sx + star_size), min(H, sy + star_size)
+    star_full = np.zeros_like(mask)
+    star_full[y0:y1, x0:x1] = star_arr[y0 - sy:y1 - sy, x0 - sx:x1 - sx]
+    mask = mask | star_full
+
     ys, xs = np.where(mask)
     print("cinder extent", xs.min(), xs.max(), ys.min(), ys.max(), "font", size, "total", total / ss)
     return mask
