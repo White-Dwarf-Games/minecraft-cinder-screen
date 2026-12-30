@@ -1,5 +1,9 @@
 package dev.cinder.splash;
 
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.sound.MusicTracker;
+import net.minecraft.client.sound.MusicType;
+
 /**
  * Timeline and session state for the Cinder splash cinematic.
  *
@@ -19,6 +23,8 @@ public final class CinderCinematic {
     public static final float T_FULL_END = 4.65f;
     public static final float T_TAIL_END = 5.50f;
     public static final float T_TAIL_FADE_START = 4.75f;
+    /** Start vanilla menu music as the splash cue begins its fade-out. */
+    public static final float T_MENU_MUSIC = 4.45f;
 
     private static boolean overlayActive;
     private static boolean tailActive;
@@ -27,6 +33,7 @@ public final class CinderCinematic {
     private static float time;
     private static long lastNanos;
     private static boolean sTheme;
+    private static boolean sMenuMusic;
 
     private CinderCinematic() {
     }
@@ -61,6 +68,7 @@ public final class CinderCinematic {
         time = 0.0f;
         lastNanos = System.nanoTime();
         sTheme = false;
+        sMenuMusic = false;
         CinderDiagnostics.startTrace();
     }
 
@@ -95,6 +103,13 @@ public final class CinderCinematic {
         if (!sTheme) {
             sTheme = true;
             CinderSounds.play(CinderSounds.CINDER_THEME, 0.82f, 1.0f);
+        }
+        if (!sMenuMusic && time >= T_MENU_MUSIC) {
+            sMenuMusic = true;
+            MusicTracker tracker = MinecraftClient.getInstance().getMusicTracker();
+            if (!tracker.isPlayingType(MusicType.MENU)) {
+                tracker.play(MusicType.MENU);
+            }
         }
     }
 
