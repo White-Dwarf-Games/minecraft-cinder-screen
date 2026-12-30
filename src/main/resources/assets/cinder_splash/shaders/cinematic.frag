@@ -118,7 +118,7 @@ void main() {
         // ---- Phase 1: vanilla red loading screen fading to black -----------
         float fade = ease(t / T_RED_END);
         vec3 bg = MOJANG_RED * (1.0 - fade);
-        outRgb = bg + WHITE_INK * mCov;
+        outRgb = bg + vec3(1.0) * mCov;
         outA = 1.0;
     } else if (t < T_LOGO_END) {
         // ---- Phase 2: Mojang wordmark burns away, CINDER surfaces ----------
@@ -143,7 +143,7 @@ void main() {
                  * flick * fuel * logoMask;
 
         float heat = clamp(core * 1.05 + glow * 0.40, 0.0, 1.0);
-        vec3 mCol = mix(WHITE_INK, EMBER_MID, heat * 0.82);
+        vec3 mCol = mix(vec3(1.0), EMBER_MID, heat * 0.82);
 
         float late = 1.0 - smoothstep(T_LOGO_END - 0.24, T_LOGO_END, t);
         float hotC = smoothstep(0.20, 0.0, -rd) * late;

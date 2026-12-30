@@ -55,9 +55,11 @@ def bake_mojang() -> None:
             cache.write_bytes(z.read("assets/minecraft/textures/gui/title/mojangstudios.png"))
     src = Image.open(cache).convert("RGBA")
     a = np.array(src)
-    # Vanilla builds its logo from the top-left and bottom-right 256px quadrants.
-    left = Image.fromarray(a[0:256, 0:256]).resize((1024, 512), Image.Resampling.BICUBIC)
-    right = Image.fromarray(a[256:512, 256:512]).resize((1024, 512), Image.Resampling.BICUBIC)
+    # The 512x512 vanilla texture stores the wordmark as two 512x256 halves:
+    # the top half is the left half of "MOJANG / STUDIOS", the bottom half is
+    # the right half. Vanilla draws those two halves side by side (120x60 each).
+    left = Image.fromarray(a[0:256, 0:512]).resize((1024, 512), Image.Resampling.BICUBIC)
+    right = Image.fromarray(a[256:512, 0:512]).resize((1024, 512), Image.Resampling.BICUBIC)
     alpha = np.zeros((512, 2048), dtype=np.float32)
     alpha[:, :1024] = np.array(left)[..., 3] / 255.0
     alpha[:, 1024:] = np.array(right)[..., 3] / 255.0
