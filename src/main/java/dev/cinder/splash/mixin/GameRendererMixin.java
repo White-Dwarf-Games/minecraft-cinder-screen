@@ -3,6 +3,7 @@ package dev.cinder.splash.mixin;
 import dev.cinder.splash.CinderCapture;
 import dev.cinder.splash.CinderCinematic;
 import dev.cinder.splash.CinderDiagnostics;
+import dev.cinder.splash.CinderLoadingScreen;
 import dev.cinder.splash.CinderRenderer;
 import dev.cinder.splash.CinderSplashClient;
 import net.minecraft.client.MinecraftClient;
@@ -45,5 +46,6 @@ public abstract class GameRendererMixin {
             CinderSplashClient.LOGGER.error("Cinder ember tail failed", t);
             CinderCinematic.markRendererFailed();
         }
+        CinderLoadingScreen.renderGlobalReveal(client);
     }
 }

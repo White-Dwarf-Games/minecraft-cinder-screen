@@ -3,7 +3,7 @@
   "id": "cinder_splash",
   "version": "${version}",
   "name": "Cinder Splash",
-  "description": "A cinematic, GPU-rendered Cinder burn transition for the Minecraft 1.20.1 title screen.",
+  "description": "A cinematic, GPU-rendered Cinder burn transition for the Minecraft 1.20.1 title screen, plus a Cinder-themed world and server loading screen.",
   "authors": ["Cinder"],
   "environment": "client",
   "entrypoints": { "client": ["dev.cinder.splash.CinderSplashClient"] },

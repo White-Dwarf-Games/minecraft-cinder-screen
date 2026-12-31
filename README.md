@@ -11,6 +11,15 @@ Client-only Fabric mod for Minecraft Java 1.20.1. It replaces the title-screen s
 
 The sequence runs once per client session. In-game resource reloads (e.g. F3+T) and later returns to the title screen use vanilla behaviour.
 
+It also replaces the loading screens used when opening a singleplayer world or joining a server:
+
+- A full-screen warm-graded Minecraft world placeholder fills the screen.
+- The small CINDER wordmark sits bottom-left.
+- A two-line hint sits on the left around 60% vertical center.
+- The real loading message (for example `Generating world`, `Joining world...`, `Loading terrain...`, or the current connection status) appears above an ember loading bar at bottom-right. Singleplayer world generation fills the bar from real chunk-generation progress; server and world-join phases animate smoothly while status text updates.
+
+The loading screen scales from a 1280x720 layout to any resolution and aspect ratio. If it is disabled or fails to draw, Minecraft's vanilla loading screens are used unchanged.
+
 ## Install
 
 1. Install Fabric Loader 0.15+ for Minecraft 1.20.1.
@@ -25,10 +34,12 @@ On first launch the mod writes `config/cinder_splash.properties`:
 
 ```properties
 enabled=true
+loadingEnabled=true
 volume=1.0
 ```
 
-- `enabled=false` disables the cinematic entirely and leaves the vanilla splash and title screen untouched.
+- `enabled=false` disables the cinematic and the Cinder loading screen entirely, leaving the vanilla splash, title screen and loading screens untouched.
+- `loadingEnabled=false` keeps the splash cinematic but uses Minecraft's vanilla world/server loading screens.
 - `volume` (0.0–1.0) scales the cinematic sound cue. Minecraft's own master volume still applies.
 
 ## Wordmark
@@ -59,6 +70,8 @@ The mod jar is written to `build/libs/cinder-splash-1.0.0.jar` (`-sources.jar` a
 
 - `bake_assets.py` – bakes the Mojang and CINDER SDF wordmark textures and the noise texture. The CINDER wordmark is typeset from `C:\Windows\Fonts\BOOKOSB.TTF` (Bookman Old Style Bold) and the star crest geometry lives in `render_cinder_mask()`; re-run `python tools/bake_assets.py` after changing it.
 - `bake_sounds.py` – synthesizes the continuous gentle OGG cue (`cinder_theme.ogg`).
+- `bake_loading_assets.py` – bakes the loading-screen world placeholder (`loading_world.png`) and the glowing CINDER wordmark texture (`loading_wordmark.png`).
+- `mockup_loading.py` – generates the reference loading-screen mockup at `preview/loading_mockup.png`.
 - `preview.py` – offline preview renderer used to tune the shaders.
 - `sheet.py` – builds a contact sheet from preview frames.
 - `preview/ingame/` and `preview/_ingame_sheet.png` – frames captured from a real Fabric development client run at 854×480 (the default dev window size), covering the full timeline plus the final idle menu.

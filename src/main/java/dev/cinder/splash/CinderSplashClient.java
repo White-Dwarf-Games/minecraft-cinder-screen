@@ -11,6 +11,7 @@ public final class CinderSplashClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         CinderConfig config = CinderConfig.get();
-        LOGGER.info("Cinder Splash ready (enabled={}, volume={})", config.enabled, config.volume);
+        LOGGER.info("Cinder Splash ready (enabled={}, loadingEnabled={}, volume={})",
+                config.enabled, config.loadingEnabled, config.volume);
     }
 }

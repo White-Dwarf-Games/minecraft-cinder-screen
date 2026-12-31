@@ -1,0 +1,370 @@
+package dev.cinder.splash;
+
+import java.io.IOException;
+import java.io.InputStream;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.texture.AbstractTexture;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.client.texture.TextureManager;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.MathHelper;
+
+/**
+ * Cinder loading screen for opening a singleplayer world or joining a server.
+ *
+ * Layout is authored on a 1280x720 logical canvas and uniformly scaled by the
+ * current GUI height, so the relative placement matches the mockup at any
+ * resolution and aspect ratio. The scene, wordmark, hint and loading bar are
+ * all drawn through Minecraft's own 2D DrawContext.
+ */
+public final class CinderLoadingScreen {
+    private static final Identifier WORLD_TEX = new Identifier(CinderSplashClient.MOD_ID, "textures/gui/cinder/loading_world.png");
+    private static final Identifier WORDMARK_TEX = new Identifier(CinderSplashClient.MOD_ID, "textures/gui/cinder/loading_wordmark.png");
+    private static final String WORLD_PATH = "textures/gui/cinder/loading_world.png";
+    private static final String WORDMARK_PATH = "textures/gui/cinder/loading_wordmark.png";
+
+    // Must match tools/bake_loading_assets.py.
+    private static final int WORDMARK_INK_HEIGHT = 160;
+    private static final int WORDMARK_PAD = 56;
+
+    // Layout constants in 1280x720 logical pixels (see tools/mockup_loading.py).
+    private static final float LOGICAL_H = 720.0f;
+    private static final float MARGIN = 44.0f;
+    private static final float WORDMARK_LOGICAL_INK_H = 40.0f;
+    private static final float TEXT_SCALE = 2.0f;
+    private static final float HINT_CENTER_Y = 0.60f * LOGICAL_H;
+    private static final float HINT_LINE_SPACING = 26.0f;
+    private static final float BAR_W = 330.0f;
+    private static final float BAR_H = 10.0f;
+    private static final float MESSAGE_GAP = 24.0f;
+
+    private static final int HINT_COLOR = 0xF8F2E8;
+    private static final int MESSAGE_COLOR = 0xFAF6F0;
+    private static final int BAR_DEEP = 0xD64A16;
+    private static final int BAR_BRIGHT = 0xFFBE68;
+
+    private static final float FADE_IN_SECONDS = 0.45f;
+    private static final float FADE_OUT_SECONDS = 0.45f;
+    private static final float REVEAL_SECONDS = 0.35f;
+
+    private enum Phase { IDLE, ACTIVE, FADING_OUT, REVEAL }
+
+    private static Phase phase = Phase.IDLE;
+    private static boolean failed;
+    private static long animationStartNanos;
+    private static long loadStartNanos;
+    private static long fadeOutStartNanos;
+    private static long revealStartNanos;
+    private static int worldTexW;
+    private static int worldTexH;
+    private static int wordmarkTexW;
+    private static int wordmarkTexH;
+
+    private CinderLoadingScreen() {
+    }
+
+    public static boolean isEnabled() {
+        CinderConfig config = CinderConfig.get();
+        return config.enabled && config.loadingEnabled && !failed;
+    }
+
+    public static boolean isLoadActive() {
+        return phase == Phase.ACTIVE || phase == Phase.FADING_OUT;
+    }
+
+    /** Marks the start of a loading sequence; keeps the animation continuous across screens. */
+    public static void markLoadActive() {
+        if (phase == Phase.ACTIVE) {
+            return;
+        }
+        long now = System.nanoTime();
+        boolean fresh = phase == Phase.IDLE || phase == Phase.REVEAL;
+        phase = Phase.ACTIVE;
+        loadStartNanos = now;
+        fadeOutStartNanos = 0L;
+        revealStartNanos = 0L;
+        if (fresh || animationStartNanos == 0L) {
+            animationStartNanos = now;
+        }
+    }
+
+    public static void beginWorldJoin() {
+        markLoadActive();
+    }
+
+    public static void endLoading() {
+        phase = Phase.IDLE;
+        fadeOutStartNanos = 0L;
+        revealStartNanos = 0L;
+    }
+
+    /** Starts the fade-out to black once the final loading screen is done. */
+    public static void beginFadeOut() {
+        if (phase == Phase.FADING_OUT) {
+            return;
+        }
+        if (phase == Phase.IDLE) {
+            markLoadActive();
+        }
+        phase = Phase.FADING_OUT;
+        fadeOutStartNanos = System.nanoTime();
+    }
+
+    public static boolean isFadeOutComplete() {
+        if (phase != Phase.FADING_OUT) {
+            return false;
+        }
+        return (System.nanoTime() - fadeOutStartNanos) / 1.0e9f >= FADE_OUT_SECONDS;
+    }
+
+    /** Called after the loading screen has closed at full black; fades the world in. */
+    public static void finishFadeOut() {
+        phase = Phase.REVEAL;
+        fadeOutStartNanos = 0L;
+        revealStartNanos = System.nanoTime();
+    }
+
+    /**
+     * Draws the final black-to-game reveal on top of the game after the loading
+     * screen has closed. Called from GameRenderer's tail hook.
+     */
+    public static void renderGlobalReveal(MinecraftClient client) {
+        if (phase != Phase.REVEAL) {
+            return;
+        }
+        float elapsed = (System.nanoTime() - revealStartNanos) / 1.0e9f;
+        float progress = elapsed / REVEAL_SECONDS;
+        if (progress >= 1.0f) {
+            phase = Phase.IDLE;
+            revealStartNanos = 0L;
+            return;
+        }
+        float black = 1.0f - smoothstep(progress);
+        int alpha = Math.round(MathHelper.clamp(black, 0.0f, 1.0f) * 255.0f);
+        if (alpha <= 0) {
+            return;
+        }
+        try {
+            DrawContext context = new DrawContext(client, client.getBufferBuilders().getEntityVertexConsumers());
+            context.fill(0, 0, context.getScaledWindowWidth(), context.getScaledWindowHeight(), alpha << 24);
+            context.draw();
+        } catch (Throwable t) {
+            phase = Phase.IDLE;
+            CinderSplashClient.LOGGER.error("Cinder loading reveal failed", t);
+        }
+    }
+
+    private static float smoothstep(float t) {
+        float x = MathHelper.clamp(t, 0.0f, 1.0f);
+        return x * x * (3.0f - 2.0f * x);
+    }
+
+    /** Smooth filling bar used while vanilla exposes no numeric progress. */
+    public static float animatedProgress() {
+        if (animationStartNanos == 0L) {
+            animationStartNanos = System.nanoTime();
+        }
+        float t = (System.nanoTime() - animationStartNanos) / 1.0e9f;
+        float value = 0.12f + 0.74f * (1.0f - (float) Math.exp(-t * 0.85f));
+        return MathHelper.clamp(value, 0.0f, 0.95f);
+    }
+
+    /**
+     * Renders the Cinder loading screen. Returns true when the frame was drawn
+     * and the caller should cancel the vanilla screen render. On failure the
+     * vanilla screen is left untouched for the rest of the session.
+     */
+    public static boolean renderSafe(DrawContext context, Text message, float progress) {
+        if (!isEnabled()) {
+            return false;
+        }
+        try {
+            render(context, message, progress);
+            return true;
+        } catch (Throwable t) {
+            failed = true;
+            phase = Phase.IDLE;
+            CinderSplashClient.LOGGER.error("Cinder loading screen failed; falling back to vanilla loading screens", t);
+            return false;
+        }
+    }
+
+    private static void render(DrawContext context, Text message, float progress) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ensureTextures(client);
+
+        int screenW = context.getScaledWindowWidth();
+        int screenH = context.getScaledWindowHeight();
+        if (screenW <= 0 || screenH <= 0) {
+            return;
+        }
+        TextRenderer textRenderer = client.textRenderer;
+
+        // Full-bleed cover crop of the placeholder world image.
+        drawCover(context, screenW, screenH);
+
+        float scale = screenH / LOGICAL_H;
+        float logicalW = screenW / scale;
+        MatrixStack matrices = context.getMatrices();
+        matrices.push();
+        matrices.scale(scale, scale, 1.0f);
+
+        // Left-side hint (placeholder copy lives in assets/cinder_splash/lang/en_us.json).
+        Text hintLine1 = Text.translatable("cinder.loading.hint.1");
+        Text hintLine2 = Text.translatable("cinder.loading.hint.2");
+        float blockH = HINT_LINE_SPACING * 2.0f - 6.0f;
+        float hintTop = HINT_CENTER_Y - blockH / 2.0f;
+        drawText(context, textRenderer, hintLine1, MARGIN, hintTop, false, HINT_COLOR);
+        drawText(context, textRenderer, hintLine2, MARGIN, hintTop + HINT_LINE_SPACING, false, HINT_COLOR);
+
+        // Bottom-right loading message and bar.
+        float barX = logicalW - MARGIN - BAR_W;
+        float barY = LOGICAL_H - MARGIN - BAR_H;
+        drawText(context, textRenderer, message, barX + BAR_W, barY - MESSAGE_GAP, true, MESSAGE_COLOR);
+        drawLoadingBar(context, barX, barY, progress);
+
+        // Bottom-left Cinder wordmark.
+        drawWordmark(context);
+
+        matrices.pop();
+
+        // Black fade overlay: reveals the loading screen on entry, covers it on exit.
+        long now = System.nanoTime();
+        float fadeIn = 1.0f - smoothstep((now - loadStartNanos) / 1.0e9f / FADE_IN_SECONDS);
+        float fadeOut = 0.0f;
+        if (phase == Phase.FADING_OUT) {
+            fadeOut = smoothstep((now - fadeOutStartNanos) / 1.0e9f / FADE_OUT_SECONDS);
+        }
+        float black = Math.max(fadeIn, fadeOut);
+        if (black > 0.002f) {
+            int alpha = Math.round(MathHelper.clamp(black, 0.0f, 1.0f) * 255.0f);
+            context.fill(0, 0, screenW, screenH, alpha << 24);
+        }
+    }
+
+    private static void drawCover(DrawContext context, int screenW, int screenH) {
+        float texAspect = (float) worldTexW / worldTexH;
+        float screenAspect = (float) screenW / screenH;
+        int srcX = 0;
+        int srcY = 0;
+        int srcW = worldTexW;
+        int srcH = worldTexH;
+        if (screenAspect > texAspect) {
+            srcH = Math.max(1, Math.round(worldTexW / screenAspect));
+            srcY = (worldTexH - srcH) / 2;
+        } else {
+            srcW = Math.max(1, Math.round(worldTexH * screenAspect));
+            srcX = (worldTexW - srcW) / 2;
+        }
+        context.drawTexture(WORLD_TEX, 0, 0, screenW, screenH,
+                (float) srcX, (float) srcY, srcW, srcH, worldTexW, worldTexH);
+    }
+
+    /** Draws a vanilla-font text line at logical (1280x720) coordinates. */
+    private static void drawText(DrawContext context, TextRenderer textRenderer, Text text,
+                                 float logicalX, float logicalTopY, boolean alignRight, int color) {
+        MatrixStack matrices = context.getMatrices();
+        matrices.push();
+        matrices.scale(TEXT_SCALE, TEXT_SCALE, 1.0f);
+        int x = Math.round(logicalX / TEXT_SCALE);
+        int y = Math.round(logicalTopY / TEXT_SCALE);
+        if (alignRight) {
+            x -= textRenderer.getWidth(text);
+        }
+        context.drawText(textRenderer, text, x, y, color, true);
+        matrices.pop();
+    }
+
+    private static void drawLoadingBar(DrawContext context, float barX, float barY, float progress) {
+        int x0 = Math.round(barX);
+        int y0 = Math.round(barY);
+        int x1 = x0 + Math.round(BAR_W);
+        int y1 = y0 + Math.round(BAR_H);
+
+        // soft shadow + rounded dark track
+        context.fill(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 0x33000000);
+        context.fill(x0 + 1, y0, x1 - 1, y1, 0xB90A0706);
+        context.fill(x0, y0 + 1, x1, y1 - 1, 0xB90A0706);
+        context.fill(x0, y0, x1, y0 + 1, 0x22FFFFFF);
+
+        float clamped = MathHelper.clamp(progress, 0.0f, 1.0f);
+        int innerW = x1 - x0 - 4;
+        int fillW = (int) Math.floor(innerW * clamped);
+        if (fillW > 0) {
+            int fx = x0 + 2;
+            int fy = y0 + 2;
+            int fh = Math.max(1, y1 - y0 - 4);
+
+            // ember glow behind the fill
+            context.fill(fx - 2, y0, fx + fillW + 2, y1, 0x26FF8A2E);
+
+            int segments = Math.max(1, Math.min(40, fillW));
+            for (int i = 0; i < segments; i++) {
+                int sx0 = fx + fillW * i / segments;
+                int sx1 = (i == segments - 1) ? fx + fillW : fx + fillW * (i + 1) / segments;
+                float t = (i + 0.5f) / segments;
+                context.fill(sx0, fy, sx1, fy + fh, lerpColor(BAR_DEEP, BAR_BRIGHT, t));
+            }
+
+            // bright leading edge
+            int tipW = Math.min(4, fillW);
+            context.fill(fx + fillW - tipW, fy + 1, fx + fillW, fy + fh - 1, 0xE6FFBE68);
+        }
+    }
+
+    private static void drawWordmark(DrawContext context) {
+        float inkScale = WORDMARK_LOGICAL_INK_H / WORDMARK_INK_HEIGHT;
+        int drawW = Math.max(1, Math.round(wordmarkTexW * inkScale));
+        int drawH = Math.max(1, Math.round(wordmarkTexH * inkScale));
+        int pad = Math.round(WORDMARK_PAD * inkScale);
+        int x = Math.round(MARGIN) - pad;
+        int y = Math.round(LOGICAL_H - MARGIN - WORDMARK_LOGICAL_INK_H) - pad;
+        context.drawTexture(WORDMARK_TEX, x, y, drawW, drawH,
+                0.0f, 0.0f, wordmarkTexW, wordmarkTexH, wordmarkTexW, wordmarkTexH);
+    }
+
+    private static int lerpColor(int fromRgb, int toRgb, float t) {
+        int r = Math.round(((fromRgb >> 16) & 0xFF) * (1.0f - t) + ((toRgb >> 16) & 0xFF) * t);
+        int g = Math.round(((fromRgb >> 8) & 0xFF) * (1.0f - t) + ((toRgb >> 8) & 0xFF) * t);
+        int b = Math.round((fromRgb & 0xFF) * (1.0f - t) + (toRgb & 0xFF) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    // ----------------------------------------------------------------- textures
+
+    private static void ensureTextures(MinecraftClient client) {
+        TextureManager textureManager = client.getTextureManager();
+        AbstractTexture world = textureManager.getOrDefault(WORLD_TEX, null);
+        if (world == null) {
+            NativeImage image = readImage(WORLD_PATH);
+            worldTexW = image.getWidth();
+            worldTexH = image.getHeight();
+            textureManager.registerTexture(WORLD_TEX, new NativeImageBackedTexture(image));
+        }
+        AbstractTexture wordmark = textureManager.getOrDefault(WORDMARK_TEX, null);
+        if (wordmark == null) {
+            NativeImage image = readImage(WORDMARK_PATH);
+            wordmarkTexW = image.getWidth();
+            wordmarkTexH = image.getHeight();
+            textureManager.registerTexture(WORDMARK_TEX, new NativeImageBackedTexture(image));
+        }
+    }
+
+    private static NativeImage readImage(String path) {
+        try (InputStream in = CinderSounds.openAsset(path)) {
+            NativeImage image = NativeImage.read(in);
+            if (image == null) {
+                throw new IOException("Could not decode " + path);
+            }
+            return image;
+        } catch (IOException e) {
+            throw new RuntimeException("Could not load Cinder loading texture " + path, e);
+        }
+    }
+}

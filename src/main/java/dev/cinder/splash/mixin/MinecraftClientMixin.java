@@ -1,8 +1,11 @@
 package dev.cinder.splash.mixin;
 
 import dev.cinder.splash.CinderDiagnostics;
+import dev.cinder.splash.CinderLoadingScreen;
 import dev.cinder.splash.CinderStartupGate;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.world.ClientWorld;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -30,5 +33,15 @@ public abstract class MinecraftClientMixin {
     private void cinder$tickTail(CallbackInfo ci) {
         CinderDiagnostics.tickTail();
         CinderStartupGate.onClientTickEnd();
+    }
+
+    @Inject(method = "joinWorld", at = @At("HEAD"))
+    private void cinder$joinWorld(ClientWorld world, CallbackInfo ci) {
+        CinderLoadingScreen.beginWorldJoin();
+    }
+
+    @Inject(method = "disconnect(Lnet/minecraft/client/gui/screen/Screen;)V", at = @At("HEAD"))
+    private void cinder$disconnect(Screen screen, CallbackInfo ci) {
+        CinderLoadingScreen.endLoading();
     }
 }
