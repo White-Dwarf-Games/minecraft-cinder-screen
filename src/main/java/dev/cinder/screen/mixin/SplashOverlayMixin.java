@@ -68,7 +68,7 @@ public abstract class SplashOverlayMixin {
     private void cinder$hideProgressBar(DrawContext context, int minX, int minY, int maxX, int maxY, float opacity, CallbackInfo ci) {
         // Initial loading keeps the vanilla red screen and wordmark but hides
         // the bar. In-game resource reloads keep their normal overlay.
-        if (CinderConfig.get().enabled && !reloading && !CinderCinematic.hasTailFinished()) {
+        if (CinderConfig.get().splashEnabled && !reloading && !CinderCinematic.hasTailFinished()) {
             ci.cancel();
         }
     }
@@ -83,7 +83,7 @@ public abstract class SplashOverlayMixin {
             }
             return;
         }
-        if (!CinderConfig.get().enabled) {
+        if (!CinderConfig.get().splashEnabled) {
             return;
         }
 

@@ -2,6 +2,11 @@ package dev.cinder.screen;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Random;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -65,13 +70,28 @@ public final class CinderLoadingScreen {
     private static int worldTexH;
     private static int wordmarkTexW;
     private static int wordmarkTexH;
+    private static final Map<String, Background> BACKGROUND_CACHE = new HashMap<>();
+    private static final Random RANDOM = new Random();
+    private static String currentTip;
+    private static String previousTip;
+    private static String currentBackground;
+    private static String previousBackground;
+    private static long nextRotationNanos;
+    private static long selectionFadeStartNanos;
+    private static final float CHANGE_FADE_SECONDS = 0.8f;
+
+    private record Background(Identifier id, int width, int height) { }
+
+    private record SelectionTransition(boolean showPrevious, float blackAlpha) {
+        private static final SelectionTransition NONE = new SelectionTransition(false, 0f);
+    }
 
     private CinderLoadingScreen() {
     }
 
     public static boolean isEnabled() {
         CinderConfig config = CinderConfig.get();
-        return config.enabled && config.loadingEnabled && !failed;
+        return config.loadingEnabled && !failed;
     }
 
     public static boolean isLoadActive() {
@@ -91,6 +111,13 @@ public final class CinderLoadingScreen {
         revealStartNanos = 0L;
         if (fresh || animationStartNanos == 0L) {
             animationStartNanos = now;
+            CinderConfig config = CinderConfig.get();
+            currentTip = randomChoice(config.loadingTips, null);
+            currentBackground = randomChoice(config.loadingBackgrounds, null);
+            previousTip = null;
+            previousBackground = null;
+            nextRotationNanos = now + config.rotationSeconds * 1_000_000_000L;
+            selectionFadeStartNanos = 0L;
         }
     }
 
@@ -206,8 +233,12 @@ public final class CinderLoadingScreen {
         }
         TextRenderer textRenderer = client.textRenderer;
 
-        // Full-bleed cover crop of the placeholder world image.
-        drawCover(context, screenW, screenH);
+        updateRotatingSelections();
+        SelectionTransition transition = selectionTransition();
+        String displayedBackground = transition.showPrevious() ? previousBackground : currentBackground;
+        String displayedTip = transition.showPrevious() ? previousTip : currentTip;
+        Background activeBackground = getBackground(client, displayedBackground);
+        drawCover(context, activeBackground, screenW, screenH);
 
         float scale = screenH / LOGICAL_H;
         float logicalW = screenW / scale;
@@ -215,21 +246,24 @@ public final class CinderLoadingScreen {
         matrices.push();
         matrices.scale(scale, scale, 1.0f);
 
-        // Left-side hint (placeholder copy lives in assets/cinder_screen/lang/en_us.json).
-        Text hintLine1 = Text.translatable("cinder.loading.hint.1");
-        Text hintLine2 = Text.translatable("cinder.loading.hint.2");
-        float blockH = HINT_LINE_SPACING * 2.0f - 6.0f;
-        float hintTop = HINT_CENTER_Y - blockH / 2.0f;
-        drawText(context, textRenderer, hintLine1, MARGIN, hintTop, false, HINT_COLOR);
-        drawText(context, textRenderer, hintLine2, MARGIN, hintTop + HINT_LINE_SPACING, false, HINT_COLOR);
-
-        // Bottom-right loading message and bar.
+        // Bottom-right loading message stays part of the scene and fades with it.
         float barX = logicalW - MARGIN - BAR_W;
         float barY = LOGICAL_H - MARGIN - BAR_H;
         drawText(context, textRenderer, message, barX + BAR_W, barY - MESSAGE_GAP, true, MESSAGE_COLOR);
-        drawLoadingBar(context, barX, barY, progress);
 
-        // Bottom-left Cinder wordmark.
+        // Rotation-only black fade: covers the background and loading
+        // message, but not the progress bar or wordmark drawn afterwards.
+        if (transition.blackAlpha() > 0.001f) {
+            context.draw();
+            drawSelectionFade(context, logicalW, transition.blackAlpha());
+            context.draw();
+        }
+
+        // Apply the same black fade directly to the glyphs, independent of GUI depth.
+        drawTip(context, textRenderer, displayedTip, 1f - transition.blackAlpha());
+
+        // Progress bar and wordmark stay on top of the rotation fade.
+        drawLoadingBar(context, barX, barY, progress);
         drawWordmark(context);
 
         matrices.pop();
@@ -251,22 +285,123 @@ public final class CinderLoadingScreen {
         }
     }
 
-    private static void drawCover(DrawContext context, int screenW, int screenH) {
-        float texAspect = (float) worldTexW / worldTexH;
+    private static void drawCover(DrawContext context, Background background, int screenW, int screenH) {
+        float texAspect = (float) background.width / background.height;
         float screenAspect = (float) screenW / screenH;
         int srcX = 0;
         int srcY = 0;
-        int srcW = worldTexW;
-        int srcH = worldTexH;
+        int srcW = background.width;
+        int srcH = background.height;
         if (screenAspect > texAspect) {
-            srcH = Math.max(1, Math.round(worldTexW / screenAspect));
-            srcY = (worldTexH - srcH) / 2;
+            srcH = Math.max(1, Math.round(background.width / screenAspect));
+            srcY = (background.height - srcH) / 2;
         } else {
-            srcW = Math.max(1, Math.round(worldTexH * screenAspect));
-            srcX = (worldTexW - srcW) / 2;
+            srcW = Math.max(1, Math.round(background.height * screenAspect));
+            srcX = (background.width - srcW) / 2;
         }
-        context.drawTexture(WORLD_TEX, 0, 0, screenW, screenH,
-                (float) srcX, (float) srcY, srcW, srcH, worldTexW, worldTexH);
+        context.drawTexture(background.id, 0, 0, screenW, screenH,
+                (float) srcX, (float) srcY, srcW, srcH, background.width, background.height);
+    }
+
+    private static void drawSelectionFade(DrawContext context, float logicalW, float alpha) {
+        int fillAlpha = Math.round(MathHelper.clamp(alpha, 0f, 1f) * 255f);
+        if (fillAlpha <= 0) return;
+        context.fill(0, 0, (int) Math.ceil(logicalW), (int) Math.ceil(LOGICAL_H), fillAlpha << 24);
+    }
+
+    private static void drawTip(DrawContext context, TextRenderer renderer, String tip, float brightness) {
+        if (tip == null || brightness <= 0f) return;
+        String[] lines = tip.split("\n", -1);
+        float lineSpacing = HINT_LINE_SPACING;
+        float blockH = lines.length * lineSpacing - 6f;
+        float top = HINT_CENTER_Y - blockH / 2f;
+        int color = lerpColor(0, HINT_COLOR, brightness);
+        for (int i = 0; i < lines.length; i++) {
+            drawText(context, renderer, Text.literal(lines[i]), MARGIN, top + i * lineSpacing, false, color);
+        }
+    }
+
+    private static void updateRotatingSelections() {
+        CinderConfig config = CinderConfig.get();
+        if (currentTip == null) currentTip = randomChoice(config.loadingTips, null);
+        if (currentBackground == null) currentBackground = randomChoice(config.loadingBackgrounds, null);
+        long now = System.nanoTime();
+        if (now < nextRotationNanos) return;
+        previousTip = currentTip;
+        previousBackground = currentBackground;
+        currentTip = randomChoice(config.loadingTips, previousTip);
+        currentBackground = randomChoice(config.loadingBackgrounds, previousBackground);
+        selectionFadeStartNanos = now;
+        nextRotationNanos = now + config.rotationSeconds * 1_000_000_000L;
+    }
+
+    private static SelectionTransition selectionTransition() {
+        if (selectionFadeStartNanos == 0L) {
+            return SelectionTransition.NONE;
+        }
+        long elapsed = System.nanoTime() - selectionFadeStartNanos;
+        long total = (long) (CHANGE_FADE_SECONDS * 1_000_000_000.0);
+        if (elapsed >= total) {
+            previousTip = null;
+            previousBackground = null;
+            selectionFadeStartNanos = 0L;
+            return SelectionTransition.NONE;
+        }
+        long half = total / 2;
+        if (elapsed < half) {
+            float alpha = smoothstep((float) elapsed / half);
+            return new SelectionTransition(true, alpha);
+        }
+        float alpha = 1f - smoothstep((float) (elapsed - half) / (total - half));
+        return new SelectionTransition(false, alpha);
+    }
+
+    private static String randomChoice(java.util.List<String> values, String avoid) {
+        if (values.isEmpty()) return "";
+        if (values.size() == 1) return values.get(0);
+        int index = RANDOM.nextInt(values.size());
+        if (values.get(index).equals(avoid)) {
+            index = (index + 1 + RANDOM.nextInt(values.size() - 1)) % values.size();
+        }
+        return values.get(index);
+    }
+
+    private static Background getBackground(MinecraftClient client, String name) {
+        String key = name == null || name.isBlank() ? "world_01.jpg" : name.trim();
+        Background cached = BACKGROUND_CACHE.get(key);
+        if (cached != null) return cached;
+        try {
+            NativeImage image = null;
+            Path dir = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()
+                    .resolve("cinder_screen").resolve("backgrounds").normalize();
+            Path file = dir.resolve(key).normalize();
+            if (file.startsWith(dir) && Files.isRegularFile(file)) {
+                try (InputStream in = Files.newInputStream(file)) {
+                    image = NativeImage.read(in);
+                }
+            }
+            if (image == null) {
+                try (InputStream in = CinderSounds.openAsset("loading/backgrounds/" + key)) {
+                    image = NativeImage.read(in);
+                }
+            }
+            if (image == null) {
+                throw new IOException("Could not decode " + key);
+            }
+            Identifier id = new Identifier(CinderScreenClient.MOD_ID,
+                    "dynamic/loading_background_" + Integer.toUnsignedString(key.hashCode()));
+            int width = image.getWidth();
+            int height = image.getHeight();
+            client.getTextureManager().registerTexture(id, new NativeImageBackedTexture(image));
+            Background result = new Background(id, width, height);
+            BACKGROUND_CACHE.put(key, result);
+            return result;
+        } catch (IOException | RuntimeException e) {
+            CinderScreenClient.LOGGER.warn("Could not load configured loading background '{}'; using bundled default", key, e);
+            Background fallback = new Background(WORLD_TEX, worldTexW, worldTexH);
+            BACKGROUND_CACHE.put(key, fallback);
+            return fallback;
+        }
     }
 
     /** Draws a vanilla-font text line at logical (1280x720) coordinates. */
