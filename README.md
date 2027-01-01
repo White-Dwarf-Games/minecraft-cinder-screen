@@ -92,3 +92,7 @@ The Python bake/preview scripts use Pillow, NumPy and SciPy (the exact imports v
 ## Validation
 
 Build validation is available with `gradlew.bat build`. The title-screen cinematic has also been run end-to-end in a Minecraft 1.20.1 Fabric development client, including its live-menu reveal and ember tail. The loading screen hooks compile as part of the same build.
+
+## License
+
+Original Cinder Screen source code, shaders, tips, and synthesized audio are licensed under the MIT License; see [`LICENSE`](LICENSE). Minecraft/Mojang-derived textures and logos, and artwork derived from third-party fonts, are not relicensed by the MIT License. Those materials remain subject to their respective owners' terms and permissions.
