@@ -11,7 +11,7 @@ public final class CinderScreenClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         CinderConfig config = CinderConfig.get();
-        LOGGER.info("Cinder Screen ready (enabled={}, loadingEnabled={}, volume={})",
-                config.enabled, config.loadingEnabled, config.volume);
+        LOGGER.info("Cinder Screen ready (splashEnabled={}, loadingEnabled={}, volume={})",
+                config.splashEnabled, config.loadingEnabled, config.volume);
     }
 }

@@ -1,0 +1,61 @@
+# One tip per paragraph. Lines inside a paragraph are shown as separate lines.
+# Separate tips with a blank line. Lines starting with # are ignored.
+The world is yours
+to shape.
+
+Every block begins
+with a single choice.
+
+Build something
+you want to return to.
+
+The horizon is closer
+than it looks.
+
+Follow the light,
+even when it is small.
+
+A quiet path
+still leads somewhere.
+
+Make room for
+a little wonder.
+
+What you plant today
+becomes tomorrow's shade.
+
+Not all treasure
+shines on the surface.
+
+A good view
+is worth the climb.
+
+Every cave hides
+a story underground.
+
+Look up. The sky
+is still unexplored.
+
+Small lights
+keep the dark gentle.
+
+There is always
+another direction.
+
+Take the long way.
+It may be the best way.
+
+Leave a trail
+others can follow.
+
+The map is not the world.
+Go and see it.
+
+Rest when you need to.
+The journey will wait.
+
+Your first step
+is already a beginning.
+
+Change the landscape,
+not just the view.

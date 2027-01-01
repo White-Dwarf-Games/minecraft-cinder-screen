@@ -76,7 +76,7 @@ public final class CinderCapture {
         if (!isEnabled() || done || index >= TARGETS.length) {
             return;
         }
-        if (!CinderConfig.get().enabled) {
+        if (!CinderConfig.get().splashEnabled) {
             // Vanilla control run: wait a couple of seconds and grab the title screen.
             if (++idleFrames == 90 && client.currentScreen != null
                     && client.currentScreen.getClass().getSimpleName().equals("TitleScreen")) {

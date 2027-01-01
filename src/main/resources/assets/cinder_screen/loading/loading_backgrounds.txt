@@ -1,0 +1,21 @@
+# One background image filename per line. Images live in the backgrounds directory.
+world_01.jpg
+world_02.jpg
+world_03.jpg
+world_04.jpg
+world_05.jpg
+world_06.jpg
+world_07.jpg
+world_08.jpg
+world_09.jpg
+world_10.jpg
+world_11.jpg
+world_12.jpg
+world_13.jpg
+world_14.jpg
+world_15.jpg
+world_16.jpg
+world_17.jpg
+world_18.jpg
+world_19.jpg
+world_20.jpg
