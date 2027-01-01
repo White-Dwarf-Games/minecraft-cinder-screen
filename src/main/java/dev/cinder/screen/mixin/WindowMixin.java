@@ -1,6 +1,6 @@
-package dev.cinder.splash.mixin;
+package dev.cinder.screen.mixin;
 
-import dev.cinder.splash.CinderDiagnostics;
+import dev.cinder.screen.CinderDiagnostics;
 import net.minecraft.client.util.Window;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

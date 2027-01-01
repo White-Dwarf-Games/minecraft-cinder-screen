@@ -1,4 +1,4 @@
-package dev.cinder.splash;
+package dev.cinder.screen;
 
 import java.util.Locale;
 
@@ -71,7 +71,7 @@ public final class CinderDiagnostics {
                 for (StackTraceElement element : renderThread.getStackTrace()) {
                     stack.append("\n    at ").append(element);
                 }
-                CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                         "Cinder stall watchdog: %d ms since last splash render start (t=%.3fs); render thread:%s",
                         elapsed / 1_000_000L, CinderCinematic.time(), stack));
             }
@@ -95,7 +95,7 @@ public final class CinderDiagnostics {
         long elapsed = System.nanoTime() - tickStart;
         tickNanos += elapsed;
         if (CinderCinematic.isActive() && elapsed >= SLOW_PHASE_NANOS) {
-            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+            CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                     "Cinder slow MinecraftClient.tick %.1f ms at t=%.3fs",
                     elapsed / 1.0e6, CinderCinematic.time()));
         }
@@ -109,7 +109,7 @@ public final class CinderDiagnostics {
         long elapsed = System.nanoTime() - gameStart;
         gameNanos += elapsed;
         if (CinderCinematic.isActive() && elapsed >= SLOW_PHASE_NANOS) {
-            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+            CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                     "Cinder slow GameRenderer.render %.1f ms at t=%.3fs",
                     elapsed / 1.0e6, CinderCinematic.time()));
         }
@@ -123,7 +123,7 @@ public final class CinderDiagnostics {
         long elapsed = System.nanoTime() - swapStart;
         swapNanos += elapsed;
         if (CinderCinematic.isActive() && elapsed >= SLOW_PHASE_NANOS) {
-            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+            CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                     "Cinder slow Window.swapBuffers %.1f ms at t=%.3fs",
                     elapsed / 1.0e6, CinderCinematic.time()));
         }
@@ -137,7 +137,7 @@ public final class CinderDiagnostics {
         long total = now - renderStart;
         if (total >= SLOW_PHASE_NANOS) {
             long other = total - tickNanos - gameNanos - swapNanos;
-            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+            CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                     "Cinder slow frame %.1f ms (ticks %.1f, gameRenderer %.1f, swap %.1f, other %.1f) at t=%.3fs",
                     total / 1.0e6, tickNanos / 1.0e6, gameNanos / 1.0e6,
                     swapNanos / 1.0e6, other / 1.0e6, CinderCinematic.time()));
@@ -154,7 +154,7 @@ public final class CinderDiagnostics {
             traceFrames++;
             if (CinderCinematic.time() >= 1.0f || traceFrames >= 90) {
                 tracing = false;
-                CinderSplashClient.LOGGER.info(trace.toString());
+                CinderScreenClient.LOGGER.info(trace.toString());
             }
         }
     }

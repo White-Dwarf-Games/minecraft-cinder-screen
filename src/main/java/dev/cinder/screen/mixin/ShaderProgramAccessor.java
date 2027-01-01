@@ -1,4 +1,4 @@
-package dev.cinder.splash.mixin;
+package dev.cinder.screen.mixin;
 
 import net.minecraft.client.gl.ShaderProgram;
 import org.spongepowered.asm.mixin.Mixin;

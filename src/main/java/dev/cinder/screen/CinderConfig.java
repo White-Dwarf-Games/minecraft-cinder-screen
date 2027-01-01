@@ -1,4 +1,4 @@
-package dev.cinder.splash;
+package dev.cinder.screen;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,9 +9,9 @@ import java.util.Properties;
 
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Tiny properties config at config/cinder_splash.properties. */
+/** Tiny properties config at config/cinder_screen.properties. */
 public final class CinderConfig {
-    private static final String FILE_NAME = "cinder_splash.properties";
+    private static final String FILE_NAME = "cinder_screen.properties";
     private static CinderConfig instance;
 
     public final boolean enabled;
@@ -41,7 +41,7 @@ public final class CinderConfig {
             try (InputStream in = Files.newInputStream(path)) {
                 props.load(in);
             } catch (IOException e) {
-                CinderSplashClient.LOGGER.warn("Could not read {}, using defaults", path, e);
+                CinderScreenClient.LOGGER.warn("Could not read {}, using defaults", path, e);
             }
             enabled = Boolean.parseBoolean(props.getProperty("enabled", "true").trim());
             loadingEnabled = Boolean.parseBoolean(props.getProperty("loadingEnabled", "true").trim());
@@ -61,13 +61,13 @@ public final class CinderConfig {
                     Files.createDirectories(parent);
                 }
                 try (OutputStream out = Files.newOutputStream(path)) {
-                    props.store(out, "Cinder Splash\n"
+                    props.store(out, "Cinder Screen\n"
                             + "enabled: show the Cinder burn cinematic on the first title screen of each launch\n"
                             + "loadingEnabled: show the Cinder loading screen when opening a world or joining a server\n"
                             + "volume: 0.0 - 1.0 multiplier applied to the splash sound cue");
                 }
             } catch (IOException e) {
-                CinderSplashClient.LOGGER.warn("Could not write default config {}", path, e);
+                CinderScreenClient.LOGGER.warn("Could not write default config {}", path, e);
             }
         }
         return new CinderConfig(enabled, loadingEnabled, volume);

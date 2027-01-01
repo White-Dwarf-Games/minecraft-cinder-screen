@@ -1,10 +1,10 @@
 """Bake the textures used by the Cinder world/server loading screen.
 
-Outputs (src/main/resources/assets/cinder_splash/textures/gui/cinder/):
+Outputs (src/main/resources/assets/cinder_screen/textures/gui/cinder/):
   loading_world.png     1280x720  RGBA  graded Minecraft panorama placeholder
   loading_wordmark.png  RGBA     CINDER wordmark with ember glow/shadow
 
-Constants shared with dev.cinder.splash.CinderLoadingScreen:
+Constants shared with dev.cinder.screen.CinderLoadingScreen:
   WORDMARK_INK_HEIGHT = 160 px (ink height in the baked texture)
   WORDMARK_PAD        = 56 px  (transparent padding around the ink)
 """
@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-RES = ROOT / "src/main/resources/assets/cinder_splash/textures/gui/cinder"
+RES = ROOT / "src/main/resources/assets/cinder_screen/textures/gui/cinder"
 PANORAMA = ROOT / "tools/preview/panorama_0.png"
 SDF = RES / "cinder_sdf.png"
 

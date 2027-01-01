@@ -1,4 +1,4 @@
-package dev.cinder.splash;
+package dev.cinder.screen;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.Random;
 
 import com.mojang.blaze3d.platform.GlStateManager;
-import dev.cinder.splash.mixin.ShaderProgramAccessor;
+import dev.cinder.screen.mixin.ShaderProgramAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gui.DrawContext;
@@ -31,7 +31,7 @@ import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 
 /**
- * Real-time OpenGL renderer for the Cinder splash cinematic.
+ * Real-time OpenGL renderer for the Cinder screen cinematic.
  *
  * Nothing is uploaded per frame: wordmarks are sampled from baked SDF
  * textures, particles live in one static vertex buffer and are animated
@@ -183,7 +183,7 @@ public final class CinderRenderer {
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
         } finally {
             state.pop();
-            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+            CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                     "Cinder renderer warm-up took %.2f ms (%dx%d)",
                     (System.nanoTime() - warmUpStart) / 1.0e6, width, height));
         }
@@ -578,7 +578,7 @@ public final class CinderRenderer {
                 continue;
             }
             long nanos = ARBTimerQuery.glGetQueryObjectui64(timer.query(), GL15.GL_QUERY_RESULT);
-            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+            CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                     "Cinder GPU frame %d: %.2f ms", timer.frame(), nanos / 1.0e6));
             GL15.glDeleteQueries(timer.query());
             timers.remove();
@@ -632,7 +632,7 @@ public final class CinderRenderer {
                 float lhh = Math.min(0.75f * w, h) * 0.125f;
                 drawCine(time, w, h, 4f * lhh, lhh, cinderHalfW(w, h), cinderHalfH(w, h), 0f);
                 if (diagnose) {
-                    CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                    CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                             "Cinder frame passes: red-fade only, %.2f ms", (System.nanoTime() - frameStart) / 1.0e6));
                 }
             }
@@ -647,12 +647,12 @@ public final class CinderRenderer {
             }
             if (diagnose) {
                 diagnosticFrames++;
-                CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                         "Cinder frame %d at t=%.3fs: total %.2f ms",
                         diagnosticFrame + 1, time, (System.nanoTime() - frameStart) / 1.0e6));
             }
             if (drawMenu && time < CinderCinematic.T_FULL_START + 0.2f) {
-                CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+                CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                         "Cinder reveal frame t=%.3fs: menu %.1f ms, overlay total %.1f ms",
                         time, menuNanos / 1.0e6, (System.nanoTime() - frameStart) / 1.0e6));
             }
@@ -752,7 +752,7 @@ public final class CinderRenderer {
         GlStateManager._glBindVertexArray(emptyVao);
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
         if (diagnose) {
-            CinderSplashClient.LOGGER.info(String.format(Locale.ROOT,
+            CinderScreenClient.LOGGER.info(String.format(Locale.ROOT,
                     "Cinder frame passes: targets %.2f ms, emission %.2f ms, blur %.2f ms, composite %.2f ms",
                     targetNanos / 1.0e6, emissionNanos / 1.0e6, blurNanos / 1.0e6,
                     (System.nanoTime() - stageStart) / 1.0e6));

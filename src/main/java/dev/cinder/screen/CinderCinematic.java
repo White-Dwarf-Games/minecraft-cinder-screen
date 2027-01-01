@@ -1,11 +1,11 @@
-package dev.cinder.splash;
+package dev.cinder.screen;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.MusicTracker;
 import net.minecraft.client.sound.MusicType;
 
 /**
- * Timeline and session state for the Cinder splash cinematic.
+ * Timeline and session state for the Cinder screen cinematic.
  *
  * 0.00 - 0.55  vanilla red loading screen fades to black (Mojang logo held)
  * 0.55 - 0.85  black hold with the Mojang wordmark

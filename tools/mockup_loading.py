@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 PREVIEW = ROOT / "tools/preview"
-SDF = ROOT / "src/main/resources/assets/cinder_splash/textures/gui/cinder/cinder_sdf.png"
+SDF = ROOT / "src/main/resources/assets/cinder_screen/textures/gui/cinder/cinder_sdf.png"
 PANORAMA = PREVIEW / "panorama_0.png"
 FONT_SHEET = PREVIEW / "ascii_font.png"
 OUT = PREVIEW / "loading_mockup.png"

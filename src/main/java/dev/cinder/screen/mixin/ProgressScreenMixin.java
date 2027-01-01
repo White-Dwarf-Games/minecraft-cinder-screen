@@ -1,6 +1,6 @@
-package dev.cinder.splash.mixin;
+package dev.cinder.screen.mixin;
 
-import dev.cinder.splash.CinderLoadingScreen;
+import dev.cinder.screen.CinderLoadingScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ProgressScreen;

@@ -1,11 +1,11 @@
-package dev.cinder.splash.mixin;
+package dev.cinder.screen.mixin;
 
-import dev.cinder.splash.CinderCapture;
-import dev.cinder.splash.CinderCinematic;
-import dev.cinder.splash.CinderDiagnostics;
-import dev.cinder.splash.CinderLoadingScreen;
-import dev.cinder.splash.CinderRenderer;
-import dev.cinder.splash.CinderSplashClient;
+import dev.cinder.screen.CinderCapture;
+import dev.cinder.screen.CinderCinematic;
+import dev.cinder.screen.CinderDiagnostics;
+import dev.cinder.screen.CinderLoadingScreen;
+import dev.cinder.screen.CinderRenderer;
+import dev.cinder.screen.CinderScreenClient;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.GameRenderer;
 import org.spongepowered.asm.mixin.Final;
@@ -35,7 +35,7 @@ public abstract class GameRendererMixin {
                 CinderCinematic.updateSounds();
                 if (time >= CinderCinematic.T_TAIL_END) {
                     CinderCinematic.finish();
-                    CinderSplashClient.LOGGER.info("Cinder ember tail finished at {}s", time);
+                    CinderScreenClient.LOGGER.info("Cinder ember tail finished at {}s", time);
                 } else {
                     CinderRenderer.get().renderTailFrame(time);
                     return;
@@ -43,7 +43,7 @@ public abstract class GameRendererMixin {
             }
             CinderCapture.onIdleFrame(client);
         } catch (Throwable t) {
-            CinderSplashClient.LOGGER.error("Cinder ember tail failed", t);
+            CinderScreenClient.LOGGER.error("Cinder ember tail failed", t);
             CinderCinematic.markRendererFailed();
         }
         CinderLoadingScreen.renderGlobalReveal(client);

@@ -1,6 +1,6 @@
 #version 150
 
-// Cinder splash cinematic. Everything is evaluated per pixel from baked SDF
+// Cinder screen cinematic. Everything is evaluated per pixel from baked SDF
 // wordmarks and a tileable noise field; nothing is uploaded per frame.
 //
 // uMode 0: premultiplied-alpha scene layer composited over the frame buffer

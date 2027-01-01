@@ -1,4 +1,4 @@
-package dev.cinder.splash;
+package dev.cinder.screen;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,8 +16,8 @@ import org.slf4j.LoggerFactory;
  * vanilla sound engine, so the master volume slider and pause behaviour apply.
  */
 public final class CinderSounds {
-    public static final String NAMESPACE = CinderSplashClient.MOD_ID;
-    public static final Logger LOGGER = LoggerFactory.getLogger("Cinder Splash");
+    public static final String NAMESPACE = CinderScreenClient.MOD_ID;
+    public static final Logger LOGGER = LoggerFactory.getLogger("Cinder Screen");
 
     public static final SoundEvent CINDER_THEME = SoundEvent.of(new Identifier(NAMESPACE, "cinder_theme"));
 

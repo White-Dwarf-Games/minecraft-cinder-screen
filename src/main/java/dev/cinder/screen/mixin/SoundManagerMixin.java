@@ -1,10 +1,10 @@
-package dev.cinder.splash.mixin;
+package dev.cinder.screen.mixin;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
 
-import dev.cinder.splash.CinderSounds;
+import dev.cinder.screen.CinderSounds;
 import net.minecraft.client.sound.Sound;
 import net.minecraft.client.sound.SoundManager;
 import net.minecraft.client.sound.SoundSystem;

@@ -1,4 +1,4 @@
-package dev.cinder.splash;
+package dev.cinder.screen;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,8 +24,8 @@ import net.minecraft.util.math.MathHelper;
  * all drawn through Minecraft's own 2D DrawContext.
  */
 public final class CinderLoadingScreen {
-    private static final Identifier WORLD_TEX = new Identifier(CinderSplashClient.MOD_ID, "textures/gui/cinder/loading_world.png");
-    private static final Identifier WORDMARK_TEX = new Identifier(CinderSplashClient.MOD_ID, "textures/gui/cinder/loading_wordmark.png");
+    private static final Identifier WORLD_TEX = new Identifier(CinderScreenClient.MOD_ID, "textures/gui/cinder/loading_world.png");
+    private static final Identifier WORDMARK_TEX = new Identifier(CinderScreenClient.MOD_ID, "textures/gui/cinder/loading_wordmark.png");
     private static final String WORLD_PATH = "textures/gui/cinder/loading_world.png";
     private static final String WORDMARK_PATH = "textures/gui/cinder/loading_wordmark.png";
 
@@ -156,7 +156,7 @@ public final class CinderLoadingScreen {
             context.draw();
         } catch (Throwable t) {
             phase = Phase.IDLE;
-            CinderSplashClient.LOGGER.error("Cinder loading reveal failed", t);
+            CinderScreenClient.LOGGER.error("Cinder loading reveal failed", t);
         }
     }
 
@@ -190,7 +190,7 @@ public final class CinderLoadingScreen {
         } catch (Throwable t) {
             failed = true;
             phase = Phase.IDLE;
-            CinderSplashClient.LOGGER.error("Cinder loading screen failed; falling back to vanilla loading screens", t);
+            CinderScreenClient.LOGGER.error("Cinder loading screen failed; falling back to vanilla loading screens", t);
             return false;
         }
     }
@@ -215,7 +215,7 @@ public final class CinderLoadingScreen {
         matrices.push();
         matrices.scale(scale, scale, 1.0f);
 
-        // Left-side hint (placeholder copy lives in assets/cinder_splash/lang/en_us.json).
+        // Left-side hint (placeholder copy lives in assets/cinder_screen/lang/en_us.json).
         Text hintLine1 = Text.translatable("cinder.loading.hint.1");
         Text hintLine2 = Text.translatable("cinder.loading.hint.2");
         float blockH = HINT_LINE_SPACING * 2.0f - 6.0f;
@@ -244,7 +244,10 @@ public final class CinderLoadingScreen {
         float black = Math.max(fadeIn, fadeOut);
         if (black > 0.002f) {
             int alpha = Math.round(MathHelper.clamp(black, 0.0f, 1.0f) * 255.0f);
-            context.fill(0, 0, screenW, screenH, alpha << 24);
+            // Finish buffered glyphs (including their shadows) before the final overlay.
+            context.draw();
+            context.fill(0, 0, screenW, screenH, 500, alpha << 24);
+            context.draw();
         }
     }
 
@@ -325,8 +328,56 @@ public final class CinderLoadingScreen {
         int pad = Math.round(WORDMARK_PAD * inkScale);
         int x = Math.round(MARGIN) - pad;
         int y = Math.round(LOGICAL_H - MARGIN - WORDMARK_LOGICAL_INK_H) - pad;
-        context.drawTexture(WORDMARK_TEX, x, y, drawW, drawH,
-                0.0f, 0.0f, wordmarkTexW, wordmarkTexH, wordmarkTexW, wordmarkTexH);
+        float seconds = (System.nanoTime() - animationStartNanos) * 1e-9f;
+        float pulse = 0.5f + 0.5f * (float)Math.sin(seconds * 3.2f);
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+        context.setShaderColor(1f, 0.58f, 0.26f, 0.18f + 0.19f * pulse);
+        try {
+            for (int i = 0; i < 4; i++) {
+                int dx = i == 0 ? -2 : i == 1 ? 2 : 0;
+                int dy = i == 2 ? -2 : i == 3 ? 2 : 0;
+                context.drawTexture(WORDMARK_TEX, x + dx, y + dy, drawW, drawH,
+                        0f, 0f, wordmarkTexW, wordmarkTexH, wordmarkTexW, wordmarkTexH);
+            }
+        } finally {
+            context.setShaderColor(1f, 1f, 1f, 1f);
+        }
+        // Shade contiguous strips of the original ink so the glint follows the letters.
+        float shineRadius = 42f;
+        float sweepDuration = 2.4f;
+        float sweep = (seconds % sweepDuration) / sweepDuration;
+        float center = drawW + shineRadius - sweep * (drawW + 2f * shineRadius);
+        try {
+            for (int left = 0; left < drawW; left += 6) {
+                int right = Math.min(left + 6, drawW);
+                float distance = Math.abs((left + right) * 0.5f - center) / shineRadius;
+                float edge = 1f - smoothstep(distance);
+                // Soft ember-colored highlight, matched to the progress-bar gradient.
+                float shine = edge * edge * (0.72f + 0.28f * edge);
+                float strength = 0.62f * shine;
+                context.setShaderColor(1.0f, 1.0f - 0.48f * strength,
+                        1.0f - 0.78f * strength, 1f);
+                int u = Math.round((float) left * wordmarkTexW / drawW);
+                int endU = Math.round((float) right * wordmarkTexW / drawW);
+                context.drawTexture(WORDMARK_TEX, x + left, y, right - left, drawH,
+                        (float) u, 0f, endU - u, wordmarkTexH, wordmarkTexW, wordmarkTexH);
+            }
+        } finally {
+            context.setShaderColor(1f, 1f, 1f, 1f);
+        }
+        // Short staggered ember pops along the letter tops, timed independently of FPS.
+        for (int i = 0; i < 7; i++) {
+            float cycle = seconds * (0.85f + i * 0.07f) + i * 0.618f;
+            float age = cycle - (float)Math.floor(cycle);
+            if (age > 0.55f) continue;
+            float life = age / 0.55f;
+            int sx = x + pad + 6 + i * (drawW - 2 * pad - 12) / 6
+                    + Math.round(3 * (float)Math.sin(cycle * 4 + i));
+            int sy = y + pad + 4 - Math.round(13 * life);
+            int alpha = Math.round(205 * (1 - life));
+            context.fill(sx, sy, sx + 2, sy + 2, alpha << 24 | 0xFFD392);
+        }
     }
 
     private static int lerpColor(int fromRgb, int toRgb, float t) {

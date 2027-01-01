@@ -1,6 +1,6 @@
-"""Offline synthesis of the Cinder splash cue.
+"""Offline synthesis of the Cinder screen cue.
 
-Outputs (src/main/resources/assets/cinder_splash/sounds/):
+Outputs (src/main/resources/assets/cinder_screen/sounds/):
   cinder_theme.ogg   ~5.5 s continuous gentle theme spanning the whole cinematic
 
 Design: a warm, soft pad, a low humming melody, airy breath and high glassy
@@ -17,7 +17,7 @@ import soundfile as sf
 from scipy.signal import butter, fftconvolve, sosfilt
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "src/main/resources/assets/cinder_splash/sounds"
+OUT = ROOT / "src/main/resources/assets/cinder_screen/sounds"
 OUT.mkdir(parents=True, exist_ok=True)
 SR = 44100
 DUR = 5.50

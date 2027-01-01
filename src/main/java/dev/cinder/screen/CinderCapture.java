@@ -1,4 +1,4 @@
-package dev.cinder.splash;
+package dev.cinder.screen;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -133,9 +133,9 @@ public final class CinderCapture {
                 parent.mkdirs();
             }
             ImageIO.write(img, "png", out);
-            CinderSplashClient.LOGGER.info("Captured {}", out.getName());
+            CinderScreenClient.LOGGER.info("Captured {}", out.getName());
         } catch (IOException e) {
-            CinderSplashClient.LOGGER.warn("Failed to write capture {}", out, e);
+            CinderScreenClient.LOGGER.warn("Failed to write capture {}", out, e);
         }
         if (keepIndex) {
             index = savedIndex;
@@ -145,7 +145,7 @@ public final class CinderCapture {
         if (index >= TARGETS.length) {
             done = true;
             if (EXIT) {
-                CinderSplashClient.LOGGER.info("Capture schedule complete, stopping client");
+                CinderScreenClient.LOGGER.info("Capture schedule complete, stopping client");
                 client.scheduleStop();
             }
         }

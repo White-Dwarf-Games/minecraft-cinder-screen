@@ -1,14 +1,14 @@
-package dev.cinder.splash.mixin;
+package dev.cinder.screen.mixin;
 
 import java.util.Optional;
 import java.util.function.Consumer;
 
-import dev.cinder.splash.CinderCinematic;
-import dev.cinder.splash.CinderConfig;
-import dev.cinder.splash.CinderDiagnostics;
-import dev.cinder.splash.CinderRenderer;
-import dev.cinder.splash.CinderStartupGate;
-import dev.cinder.splash.CinderSplashClient;
+import dev.cinder.screen.CinderCinematic;
+import dev.cinder.screen.CinderConfig;
+import dev.cinder.screen.CinderDiagnostics;
+import dev.cinder.screen.CinderRenderer;
+import dev.cinder.screen.CinderStartupGate;
+import dev.cinder.screen.CinderScreenClient;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -92,7 +92,7 @@ public abstract class SplashOverlayMixin {
         if (CinderCinematic.isActive() && cinder$lastSplashRenderStart != 0L) {
             long intervalMs = (renderStart - cinder$lastSplashRenderStart) / 1_000_000L;
             if (intervalMs >= 30L) {
-                CinderSplashClient.LOGGER.info("Cinder slow frame gap {} ms before t={}s",
+                CinderScreenClient.LOGGER.info("Cinder slow frame gap {} ms before t={}s",
                         intervalMs, String.format(java.util.Locale.ROOT, "%.3f", CinderCinematic.time()));
             }
             cinder$intervalSamples++;
@@ -102,7 +102,7 @@ public abstract class SplashOverlayMixin {
         // Replicate vanilla's reload completion once the reload future is done.
         if (reloadCompleteTime == -1L && reload.isComplete()) {
             long reloadHandlingStart = System.nanoTime();
-            CinderSplashClient.LOGGER.info("Initial reload complete (screen={})",
+            CinderScreenClient.LOGGER.info("Initial reload complete (screen={})",
                     client.currentScreen == null ? "null" : client.currentScreen.getClass().getName());
             try {
                 reload.throwException();
@@ -110,17 +110,17 @@ public abstract class SplashOverlayMixin {
             } catch (Throwable t) {
                 exceptionHandler.accept(Optional.of(t));
             }
-            CinderSplashClient.LOGGER.info("Initial reload exception handling took {} ms",
+            CinderScreenClient.LOGGER.info("Initial reload exception handling took {} ms",
                     (System.nanoTime() - reloadHandlingStart) / 1_000_000L);
             reloadCompleteTime = Util.getMeasuringTimeMs();
             if (client.currentScreen != null) {
                 long screenInitStart = System.nanoTime();
                 client.currentScreen.init(client, context.getScaledWindowWidth(), context.getScaledWindowHeight());
-                CinderSplashClient.LOGGER.info("Initial screen.init took {} ms ({})",
+                CinderScreenClient.LOGGER.info("Initial screen.init took {} ms ({})",
                         (System.nanoTime() - screenInitStart) / 1_000_000L,
                         client.currentScreen.getClass().getName());
             }
-            CinderSplashClient.LOGGER.info("Initial reload-completion handler took {} ms",
+            CinderScreenClient.LOGGER.info("Initial reload-completion handler took {} ms",
                     (System.nanoTime() - reloadHandlingStart) / 1_000_000L);
             cinder$reloadSetupComplete = true;
             if (!cinder$rendererWarmedUp) {
@@ -173,19 +173,19 @@ public abstract class SplashOverlayMixin {
                     ci.cancel();
                     return;
                 }
-                CinderSplashClient.LOGGER.info("Cinder readiness gate passed (reloadSetup={}, rendererWarm={}, redFrameRendered={}, titleWarm={})",
+                CinderScreenClient.LOGGER.info("Cinder readiness gate passed (reloadSetup={}, rendererWarm={}, redFrameRendered={}, titleWarm={})",
                         cinder$reloadSetupComplete, cinder$rendererWarmedUp, cinder$handoffFrameRendered,
                         cinder$titleScreenWarmedUp);
-                CinderSplashClient.LOGGER.info("Cinder pre-start work in this render callback took {} ms",
+                CinderScreenClient.LOGGER.info("Cinder pre-start work in this render callback took {} ms",
                         (System.nanoTime() - renderStart) / 1_000_000L);
                 CinderCinematic.start();
                 active = true;
                 // Skip the title screen's one-second panorama fade-in so the
                 // live menu is at full brightness when the final burn reveals it.
                 ((TitleScreenAccessor) screen).cinder$setBackgroundFadeStart(Util.getMeasuringTimeMs() - 5000L);
-                CinderSplashClient.LOGGER.info("Cinder cinematic starting");
+                CinderScreenClient.LOGGER.info("Cinder cinematic starting");
             } else {
-                CinderSplashClient.LOGGER.info("Cinder cinematic skipped (canStart={}, screen={})",
+                CinderScreenClient.LOGGER.info("Cinder cinematic skipped (canStart={}, screen={})",
                         CinderCinematic.canStart(), screen == null ? "null" : screen.getClass().getName());
                 return;
             }
@@ -198,7 +198,7 @@ public abstract class SplashOverlayMixin {
             // Burn finished: drop the overlay, unlock input and let the live
             // menu draw normally. The ember tail is drawn by GameRenderer.
             CinderCinematic.enterTail();
-            CinderSplashClient.LOGGER.info("Cinder overlay finished at {}s; entering ember tail", time);
+            CinderScreenClient.LOGGER.info("Cinder overlay finished at {}s; entering ember tail", time);
             client.setOverlay(null);
             if (screen != null) {
                 screen.renderWithTooltip(context, mouseX, mouseY, delta);
@@ -211,7 +211,7 @@ public abstract class SplashOverlayMixin {
         try {
             CinderRenderer.get().renderOverlayFrame(context, screen, mouseX, mouseY, delta, time);
         } catch (Throwable t) {
-            CinderSplashClient.LOGGER.error("Cinder cinematic failed; falling back to the vanilla title screen", t);
+            CinderScreenClient.LOGGER.error("Cinder cinematic failed; falling back to the vanilla title screen", t);
             CinderCinematic.markRendererFailed();
             client.setOverlay(null);
         }
@@ -256,9 +256,9 @@ public abstract class SplashOverlayMixin {
             screen.renderWithTooltip(context, mouseX, mouseY, delta);
             context.draw();
         } catch (Throwable t) {
-            CinderSplashClient.LOGGER.error("Title screen warm-up failed; the title screen will still render normally", t);
+            CinderScreenClient.LOGGER.error("Title screen warm-up failed; the title screen will still render normally", t);
         }
-        CinderSplashClient.LOGGER.info("Cinder title-screen warm-up took {} ms",
+        CinderScreenClient.LOGGER.info("Cinder title-screen warm-up took {} ms",
                 (System.nanoTime() - start) / 1_000_000L);
     }
 
@@ -273,7 +273,7 @@ public abstract class SplashOverlayMixin {
             net.minecraft.client.gl.Framebuffer main = client.getFramebuffer();
             CinderRenderer.get().warmUp(main.textureWidth, main.textureHeight);
         } catch (Throwable t) {
-            CinderSplashClient.LOGGER.error("Cinder renderer warm-up failed; keeping the vanilla title screen", t);
+            CinderScreenClient.LOGGER.error("Cinder renderer warm-up failed; keeping the vanilla title screen", t);
             CinderCinematic.markRendererFailed();
         }
     }

@@ -1,8 +1,8 @@
-package dev.cinder.splash.mixin;
+package dev.cinder.screen.mixin;
 
-import dev.cinder.splash.CinderDiagnostics;
-import dev.cinder.splash.CinderLoadingScreen;
-import dev.cinder.splash.CinderStartupGate;
+import dev.cinder.screen.CinderDiagnostics;
+import dev.cinder.screen.CinderLoadingScreen;
+import dev.cinder.screen.CinderStartupGate;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.world.ClientWorld;

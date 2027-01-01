@@ -1,4 +1,4 @@
-# Cinder Splash
+# Cinder Screen
 
 Client-only Fabric mod for Minecraft Java 1.20.1. It replaces the title-screen splash for the first launch of a game session:
 
@@ -23,14 +23,14 @@ The loading screen scales from a 1280x720 layout to any resolution and aspect ra
 ## Install
 
 1. Install Fabric Loader 0.15+ for Minecraft 1.20.1.
-2. Copy `build/libs/cinder-splash-1.0.0.jar` into the instance's `mods` folder.
+2. Copy `build/libs/cinder-screen-1.0.0.jar` into the instance's `mods` folder.
 3. Launch the game.
 
 Fabric API is **not** required. Only Java 17+ is needed.
 
 ## Configuration
 
-On first launch the mod writes `config/cinder_splash.properties`:
+On first launch the mod writes `config/cinder_screen.properties`:
 
 ```properties
 enabled=true
@@ -62,7 +62,7 @@ Requires JDK 17 or newer.
 gradlew.bat build
 ```
 
-The mod jar is written to `build/libs/cinder-splash-1.0.0.jar` (`-sources.jar` alongside it).
+The mod jar is written to `build/libs/cinder-screen-1.0.0.jar` (`-sources.jar` alongside it).
 
 ## Development tools
 

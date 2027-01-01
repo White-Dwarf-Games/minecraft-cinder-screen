@@ -1,4 +1,4 @@
-package dev.cinder.splash;
+package dev.cinder.screen;
 
 import java.lang.reflect.Field;
 
@@ -33,7 +33,7 @@ public final class CinderStartupGate {
                 if (remainingTicks > 0) {
                     punchySettledPassPending = true;
                     deferredWorkSettled = false;
-                    CinderSplashClient.LOGGER.info(
+                    CinderScreenClient.LOGGER.info(
                             "Cinder holding handoff frame for Punchy deferred reload ({} ticks remaining)",
                             remainingTicks);
                 }
@@ -67,7 +67,7 @@ public final class CinderStartupGate {
                 // before returning, so the settled pass has finished by now.
                 punchySettledPassPending = false;
                 deferredWorkSettled = true;
-                CinderSplashClient.LOGGER.info("Cinder deferred reload settled; ready to start cinematic");
+                CinderScreenClient.LOGGER.info("Cinder deferred reload settled; ready to start cinematic");
             }
         } catch (Throwable ignored) {
             punchySettledPassPending = false;

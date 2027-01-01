@@ -1,6 +1,6 @@
-"""Bake the textures used by the Cinder splash shaders.
+"""Bake the textures used by the Cinder screen shaders.
 
-Outputs (src/main/resources/assets/cinder_splash/textures/gui/cinder/):
+Outputs (src/main/resources/assets/cinder_screen/textures/gui/cinder/):
   mojang_sdf.png   2048x512  R = signed distance, G = tight ink blur, B = wide ink blur
   cinder_sdf.png   2048x512  same layout, typeset locally in Bookman Old Style
                               Bold with the Ember Sigil star crest on the C
@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "src/main/resources/assets/cinder_splash/textures/gui/cinder"
+OUT = ROOT / "src/main/resources/assets/cinder_screen/textures/gui/cinder"
 OUT.mkdir(parents=True, exist_ok=True)
 
 W, H = 2048, 512

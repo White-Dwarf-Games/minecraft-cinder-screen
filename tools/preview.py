@@ -11,8 +11,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-SHADERS = ROOT / "src/main/resources/assets/cinder_splash/shaders"
-TEXDIR = ROOT / "src/main/resources/assets/cinder_splash/textures/gui/cinder"
+SHADERS = ROOT / "src/main/resources/assets/cinder_screen/shaders"
+TEXDIR = ROOT / "src/main/resources/assets/cinder_screen/textures/gui/cinder"
 OUT = ROOT / "tools/preview"
 OUT.mkdir(exist_ok=True)
 
